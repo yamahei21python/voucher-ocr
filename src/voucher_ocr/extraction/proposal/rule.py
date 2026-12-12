@@ -85,6 +85,8 @@ class RuleBasedProposer:
                 if page.role is PageRole.COVER and len(pages) > 1:
                     continue
                 for item in page.items:
+                    if item.layout in ("ヘッダー", "フッター"):
+                        continue
                     if label not in item.text:
                         continue
                     region, sample = self._value_region(page, item, label)
@@ -100,7 +102,8 @@ class RuleBasedProposer:
                     return ProposalField(
                         spec=spec,
                         reason=f"ラベル「{label}」を{page.role.value}ページで検出",
-                        confidence=0.8 if region else 0.6,
+                        confidence=(0.85 if item.layout in ("表セル", "見出し") else 0.8)
+                        if region else 0.6,
                     )
         return None
 
@@ -169,6 +172,8 @@ class RuleBasedProposer:
             if page.role is PageRole.COVER and len(pages) > 1:
                 continue
             for item in page.items:
+                if item.layout in ("ヘッダー", "フッター"):
+                    continue
                 if "¥" not in item.text and "\\" not in item.text:
                     continue
                 amount = parse_amount(item.text)
