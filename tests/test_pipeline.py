@@ -6,8 +6,9 @@ from pathlib import Path
 from conftest import FakeEngine
 
 from voucher_ocr.config import Settings
-from voucher_ocr.engines.ensemble import EnsembleChecker
-from voucher_ocr.models import FieldSpec, Template, region_from_drag
+from voucher_ocr.reading.engines.ensemble import EnsembleChecker
+from voucher_ocr.domain import FieldSpec, Template
+from voucher_ocr.gui.editor import region_from_drag
 from voucher_ocr.pipeline import VoucherPipeline
 
 
@@ -32,7 +33,7 @@ def test_read_and_guess(tmp_path):
     document, guessed, route = pipeline.read_and_guess(make_voucher(tmp_path))
     assert document.method == "OCR"
     assert guessed == "文具堂"
-    assert route.choice is None  # 未知の会社
+    assert route.vendor_id is None  # 未知の会社
 
 
 def test_process_end_to_end(tmp_path):
@@ -67,7 +68,7 @@ def test_process_end_to_end(tmp_path):
     assert "消耗品費" in journal_csv.read_text(encoding="utf-8-sig")
 
     payload = json.loads(result.result_path.read_text(encoding="utf-8"))
-    assert payload["journal_entry"]["amount"] == 3300
+    assert payload["journal"]["amount"] == 3300
     assert payload["sha256"]
 
 
@@ -91,8 +92,7 @@ def test_process_template_region_priority(tmp_path):
         Template(
             vendor="文具堂",
             fields=[
-                FieldSpec(
-                    field="合計金額", region=[0.64, 0.51, 0.95, 0.62]
+                FieldSpec(name="合計金額", region=[0.64, 0.51, 0.95, 0.62]
                 )
             ],
         ),

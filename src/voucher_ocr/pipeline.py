@@ -12,26 +12,30 @@ GUI / CLI はこの層だけを呼ぶ。判定・抽出・検算・保存の
 
 from __future__ import annotations
 
+import logging
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from .config import Settings
-from .document import DocumentReader
-from .engines.base import OcrEngine
-from .engines.ensemble import EnsembleChecker
-from .engines.ndlocr import NdlocrEngine
-from .engines.rapidocr_engine import RapidOcrEngine
-from .exporters import get_exporter
-from .extract import extract_generic_fields, extract_template_fields
-from .journal import JournalBuilder, JournalEntry
-from .models import Document, EnsembleResult, RouteResult
-from .proposer import RuleBasedProposer, TemplateProposal, TemplateProposer
-from .records import RecordIndex, VoucherRecord, now_iso
-from .router import VendorRouter, guess_vendor_name
-from .store import CompanyStore, file_hash
-from .validate import validate_fields
+from .reading.reader import DocumentReader
+from .reading.engines.base import OcrEngine
+from .reading.engines.ensemble import EnsembleChecker
+from .reading.engines.ndlocr import NdlocrEngine
+from .reading.engines.rapidocr import RapidOcrEngine
+from .accounting.exporters import get_exporter
+from .extraction import extract_generic_fields, extract_template_fields
+from .accounting.journal import JournalBuilder, JournalEntry
+from .domain import Document, EnsembleResult, RouteResult
+from .extraction.proposal import RuleBasedProposer, TemplateProposal, TemplateProposer
+from .storage.records import RecordIndex, VoucherRecord, now_iso
+from .routing import VendorRouter, guess_vendor_name
+from .storage.companies import CompanyStore, file_hash
+from .accounting.validate import validate_fields
+
+logger = logging.getLogger(__name__)
+
 
 
 @dataclass
@@ -161,6 +165,7 @@ class VoucherPipeline:
                 # 明細リスト・固定値など）もそのまま取り込む
                 fields.update(extract_template_fields(pages, template))
             except Exception as exc:
+                logger.warning("テンプレート抽出を省略: %s", exc)
                 result.log.append(f"テンプレート抽出を省略: {exc}")
 
         review_reasons = validate_fields(
@@ -190,13 +195,14 @@ class VoucherPipeline:
             review_reasons=review_reasons,
         )
         payload = {
+            "schema_version": 1,
             "vendor": vendor,
-            "file": stored.name,
+            "source_file": stored.name,
             "sha256": digest,
             "fields": fields,
-            "needs_review": review_reasons,
+            "review_reasons": review_reasons,
             "ensemble": ensemble_result.to_dict() if ensemble_result else None,
-            "journal_entry": journal_entry.to_dict(),
+            "journal": journal_entry.to_dict(),
             "raw_text": document.text,
             "processed_at": now_iso(),
         }

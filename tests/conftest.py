@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from voucher_ocr.config import Settings
-from voucher_ocr.models import OcrItem
+from voucher_ocr.domain import OcrItem
 
 
 def make_item(text: str, x: float, y: float, w: float = 100, h: float = 20) -> OcrItem:

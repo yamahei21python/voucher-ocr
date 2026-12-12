@@ -27,9 +27,9 @@ except ImportError:  # tkinterdnd2 は任意依存
     HAS_DND = False
 
 from ..config import Settings
-from ..models import Document
+from ..domain import Document
 from ..pipeline import VoucherPipeline
-from .template_editor import open_template_editor
+from .editor import open_template_editor
 
 
 class App:
@@ -133,9 +133,9 @@ class App:
             )
             self.log(f"--- 読み取り結果（{document.method}）---")
             self.log(document.text[:1500])
-            if route_result.choice:
+            if route_result.vendor_name_name_id:
                 self.log(
-                    f"ルーティング: {route_result.vendor}"
+                    f"ルーティング: {route_result.vendor_name_name}"
                     f"（確信度 {route_result.confidence:.2f} / "
                     f"{', '.join(route_result.reasons)}）"
                 )
@@ -155,6 +155,7 @@ class App:
             return
         self.pipeline.store.ensure_company(vendor)
         template = self.pipeline.store.load_template(vendor)
+        layout_items, page_size = self._layout_context()
         if template.fields:
             open_template_editor(
                 self.root,
@@ -162,6 +163,8 @@ class App:
                 self.pipeline.settings,
                 self.current_file,
                 vendor,
+                layout_items=layout_items,
+                page_size=page_size,
             )
             return
         # 新規の会社: テンプレート案を作ってエディタに「案」として出す。
@@ -170,6 +173,13 @@ class App:
         threading.Thread(
             target=self._propose_and_open, args=(vendor,), daemon=True
         ).start()
+
+    def _layout_context(self):
+        """レイアウト推定の参考表示用に、先頭ページのOCR項目を返す。"""
+        if self.current_document and self.current_document.pages:
+            page = self.current_document.pages[0]
+            return page.items, page.size
+        return [], (0, 0)
 
     def _propose_and_open(self, vendor: str) -> None:
         assert self.current_file is not None
@@ -197,6 +207,8 @@ class App:
                 self.current_file,  # type: ignore[arg-type]
                 vendor,
                 proposal=proposal,
+                layout_items=self._layout_context()[0],
+                page_size=self._layout_context()[1],
             )
 
         self.root.after(0, open_editor)

@@ -6,10 +6,10 @@ from pathlib import Path
 from conftest import FakeEngine, make_item
 
 from voucher_ocr.config import Settings
-from voucher_ocr.engines.ensemble import EnsembleChecker
-from voucher_ocr.models import Page, PageRole
+from voucher_ocr.reading.engines.ensemble import EnsembleChecker
+from voucher_ocr.domain import Page, PageRole
 from voucher_ocr.pipeline import VoucherPipeline
-from voucher_ocr.proposer import LlmRequest, LlmTemplateProposer, RuleBasedProposer
+from voucher_ocr.extraction.proposal import LlmRequest, LlmTemplateProposer, RuleBasedProposer
 
 SIZE = (640, 860)
 
@@ -31,7 +31,7 @@ def receipt_page(image_path: Path | None = None) -> Page:
 
 def test_rule_based_proposal():
     proposal = RuleBasedProposer().propose([receipt_page()], "関西電力")
-    fields = {pf.spec.field: pf for pf in proposal.fields}
+    fields = {pf.spec.name: pf for pf in proposal.fields}
     assert "合計金額" in fields
     assert fields["合計金額"].spec.label == "合計金額"
     assert fields["合計金額"].spec.region is not None
@@ -47,7 +47,7 @@ def test_rule_based_proposal_to_template():
     template = proposal.to_template()
     assert template.vendor == "関西電力"
     assert template.debit_account == "水道光熱費"
-    assert any(spec.field == "合計金額" for spec in template.fields)
+    assert any(spec.name == "合計金額" for spec in template.fields)
 
 
 def test_llm_proposer_receives_image_and_ocr(tmp_path):
@@ -61,7 +61,7 @@ def test_llm_proposer_receives_image_and_ocr(tmp_path):
             {
                 "fields": [
                     {
-                        "field": "合計金額",
+                        "name": "合計金額",
                         "item_id": "p0-i4",
                         "label": "合計金額",
                         "reason": "請求書の合計欄",
@@ -99,11 +99,11 @@ def test_llm_proposer_direct_region_flagged():
             {
                 "fields": [
                     {
-                        "field": "合計金額",
+                        "name": "合計金額",
                         "region": [0.6, 0.5, 1.5, 0.62],
                         "confidence": 0.95,
                     },
-                    {"field": "不明項目", "item_id": "p9-i9"},
+                    {"name": "不明項目", "item_id": "p9-i9"},
                 ]
             }
         )

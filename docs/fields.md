@@ -52,7 +52,8 @@
 
 | 項目 | 意味 |
 |---|---|
-| field | 項目名（合計金額、消費税額など） |
+| name | 項目名（合計金額、消費税額など） |
+| parser | 抽出方式（label/region/regex/static/lines） |
 | label / direction | ラベル方式: この文字の右（right）／下（below）にある値を取る |
 | region | 領域方式: ページ相対座標 [左,上,右,下] の枠の中の値を取る |
 | regex / type / group / replace | regex方式: OCR全文への正規表現（複数パターン可、代替として先に当たったものを使う）。type は型変換（int/float/date/str）、group は複数マッチの集約（sum/min/max/first/last/join）、replace は値の整形置換 |
@@ -69,7 +70,7 @@
 
 | 項目 | 意味 |
 |---|---|
-| choice | 判定された会社（テンプレートID）。未知なら null |
+| vendor_id / vendor_name | 判定された会社。未知なら null |
 | confidence | 1位と2位のスコア差。大きいほど確か |
 | score | 会社名一致・別名・キーワード・登録番号の加点合計 |
 | reasons | 判定理由（どの手がかりで当たったか） |

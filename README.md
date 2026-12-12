@@ -10,7 +10,7 @@
 
 - PDF/画像をドラッグ&ドロップすると、会社名候補を読み取って表示
   （テキスト層があれば優先し、無ければOCR）
-- 会社判定は Jev 風の型付き判定（choice + confidence + fallback）。
+- 会社判定は型付き判定（vendor_id + confidence + fallback）。
   会社名・別名・キーワード・登録番号で照合し、人間が修正したら
   元の候補を別名として学習する
 - 新規の会社はフォルダとテンプレート雛形を自動作成。
@@ -87,7 +87,7 @@ voucher-ocr rebuild-index                # 正本JSONから検索索引を作り
 
 ```
 <data-dir>/
-  templates.json            会社判定の登録簿（別名の学習もここ）
+  registry.json             会社判定の登録簿（別名の学習もここ）
   companies/
     ledger.csv              全会社共通の台帳
     journal.csv             仕訳案（下書き）の追記先
@@ -106,11 +106,12 @@ AIが入れ替わっても引き継げる形にしている。
 
 ```json
 {
+  "schema_version": 1,
   "vendor": "関西電力",
   "total_label": "合計金額",
   "tax_label": "消費税",
   "fields": [
-    {"field": "合計金額", "label": "合計金額",
+    {"name": "合計金額", "parser": "region", "label": "合計金額",
      "region": [0.64, 0.51, 0.95, 0.62], "page": "請求書"}
   ],
   "accounting": {
@@ -129,40 +130,31 @@ AIが入れ替わっても引き継げる形にしている。
 
 ```
 src/voucher_ocr/
-  config.py        設定（dataclass）
-  models.py        データ型（OcrItem / Page / Template / RouteResult など）
-  router.py        会社判定ルーティング
-  document.py      PDF/画像の読み取り（テキスト層優先、ページ役割判定）
-  extract.py       テンプレート抽出（ラベル/領域、方式は登録制で拡張可）
-  validate.py      税額検算・必須項目チェック
-  proposer.py      テンプレート案の提案（ルールベース既定、LLM任意接続）
-  journal.py       仕訳案の生成層
-  records.py       伝票レコードと検索インデックス（SQLite）
-  exporters.py     経理ソフト向けエクスポーター（汎用CSV、形式は登録制）
-  store.py         会社フォルダ・登録簿・台帳・重複チェック
+  __init__.py      公開API
+  config.py        設定
+  errors.py        例外の統一
+  domain/          データ型（document / template / vendor / results）
+  reading/         読み取り（reader / roles / layout / preprocess / engines）
+  extraction/      項目抽出（extractors / generic / proposal）
+  routing.py       会社判定
+  accounting/      仕分けルール・検算・仕訳案・出力
+  storage/         会社フォルダ・登録簿・台帳・レコード検索
   pipeline.py      処理の流れ（GUI/CLI はここだけを呼ぶ）
   cli.py           コマンドライン入口
-  engines/
-    base.py            OCRエンジンの抽象インターフェース（Protocol）
-    rapidocr_engine.py RapidOCR（PP-OCRv6日本語、GPU自動判定・実測選択）
-    ndlocr.py          NDLOCR-Lite（照合相手、任意）
-    ensemble.py        2エンジン照合
-    environment.py     GPU・プロバイダ判定
-  gui/
-    app.py             メイン画面（ドラッグ&ドロップ）
-    template_editor.py 枠登録エディタ（登録済み枠の色分け、提案の破線表示）
-tests/               pytest（OCR実機なしで回る単体テスト中心）
+  gui/             メイン画面（ドラッグ&ドロップ）と枠登録エディタ
+tests/             pytest（OCR実機なしで回る単体テスト中心）
 ```
 
-依存の向きは一方向で、循環importはない。GUI/CLI → pipeline →
-（router / document / extract / validate / proposer / journal /
-exporters / store / engines）→ models / config。
+依存は一方向: gui/cli → pipeline → 各層 → domain/config。
+レイアウト推定（見出し/表セル等）は汎用的な文書理解のメタデータで、
+提案・Key-Value抽出・構造Markdown・読み順の材料。テンプレート枠は
+会社固有の正本であり、レイアウト推定で抽出対象を除外・制限しない。
 
 ## 拡張方法
 
 ### OCRエンジンを差し替える・足す
 
-`engines/base.py` の `OcrEngine` プロトコル
+`reading/engines/base.py` の `OcrEngine` プロトコル
 （`recognize` / `recognize_text`）を満たすクラスを書き、
 `VoucherPipeline(engine=...)` に渡す。座標を返せないエンジンは
 box が空の `OcrItem` を返してよい（領域抽出は効かないが照合は使える）。

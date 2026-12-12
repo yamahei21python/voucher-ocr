@@ -1,11 +1,11 @@
 import math
 
-from voucher_ocr.layout import (
+from voucher_ocr.reading.layout import (
     RegionKind, estimate_layout, key_value_pairs, reading_order,
     table_grid, to_markdown,
 )
-from voucher_ocr.models import OcrItem
-from voucher_ocr.preprocess import estimate_skew_angle
+from voucher_ocr.domain import OcrItem
+from voucher_ocr.reading.preprocess import estimate_skew_angle
 
 
 def item(text, x, y, w=100, h=20):

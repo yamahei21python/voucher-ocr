@@ -11,7 +11,7 @@ class Settings:
     """ツール全体の設定。
 
     データ配置（data_dir 配下）:
-      - templates.json          会社判定の登録簿
+      - registry.json           会社判定の登録簿
       - companies/<会社名>/     会社ごとのフォルダ
           inbox/    取り込んだ伝票原本
           results/  抽出結果JSON
@@ -34,7 +34,7 @@ class Settings:
 
     @property
     def registry_path(self) -> Path:
-        return self.data_dir / "templates.json"
+        return self.data_dir / "registry.json"
 
     @property
     def companies_dir(self) -> Path:

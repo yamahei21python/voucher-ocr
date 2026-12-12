@@ -1,14 +1,14 @@
 from conftest import make_item
 
-from voucher_ocr.extract import (
-    classify_page,
+from voucher_ocr.extraction import (
     extract_generic_fields,
     extract_template_fields,
     get_extractor,
     parse_amount,
     register_extractor,
 )
-from voucher_ocr.models import FieldSpec, Page, PageRole, Template
+from voucher_ocr.reading import classify_page
+from voucher_ocr.domain import FieldSpec, Page, PageRole, Template
 
 SIZE = (640, 860)
 
@@ -42,21 +42,21 @@ def test_classify_page():
 
 
 def test_label_extractor_right():
-    spec = FieldSpec(field="合計金額", label="合計金額", direction="right")
+    spec = FieldSpec(name="合計金額", label="合計金額", direction="right")
     page = receipt_page()
     value = get_extractor("label").extract(page.items, spec, SIZE)
     assert value == "¥3,300"
 
 
 def test_label_extractor_same_line():
-    spec = FieldSpec(field="消費税額", label="内消費税")
+    spec = FieldSpec(name="消費税額", label="内消費税")
     page = receipt_page()
     value = get_extractor("label").extract(page.items, spec, SIZE)
     assert parse_amount(value) == 300
 
 
 def test_region_extractor():
-    spec = FieldSpec(field="合計金額", region=[0.64, 0.51, 0.95, 0.62])
+    spec = FieldSpec(name="合計金額", region=[0.64, 0.51, 0.95, 0.62])
     page = receipt_page()
     value = get_extractor("region").extract(page.items, spec, SIZE)
     assert value == "¥3,300"
@@ -65,7 +65,7 @@ def test_region_extractor():
 def test_template_fields_cover_excluded():
     template = Template(
         vendor="文具堂",
-        fields=[FieldSpec(field="合計金額", label="合計金額")],
+        fields=[FieldSpec(name="合計金額", label="合計金額")],
     )
     pages = [cover_page(0), receipt_page(1)]
     fields = extract_template_fields(pages, template)
@@ -77,7 +77,7 @@ def test_template_fields_page_role_selector():
     template = Template(
         vendor="文具堂",
         fields=[
-            FieldSpec(field="合計金額", label="合計金額", page="表紙"),
+            FieldSpec(name="合計金額", label="合計金額", page="表紙"),
         ],
     )
     pages = [cover_page(0), receipt_page(1)]
@@ -88,7 +88,7 @@ def test_template_fields_page_role_selector():
 def test_template_fields_first_and_last():
     template = Template(
         vendor="文具堂",
-        fields=[FieldSpec(field="合計金額", label="合計金額", page="last")],
+        fields=[FieldSpec(name="合計金額", label="合計金額", page="last")],
     )
     pages = [cover_page(0), receipt_page(1)]
     assert extract_template_fields(pages, template)["合計金額"] == 3300
@@ -121,6 +121,6 @@ def test_custom_extractor_registration():
             return "固定値"
 
     register_extractor("fixed-test", FixedExtractor())
-    spec = FieldSpec(field="任意", label="x")
+    spec = FieldSpec(name="任意", label="x")
     # kind は label/region 以外も登録で差し替えられる
     assert get_extractor("fixed-test").extract([], spec, SIZE) == "固定値"

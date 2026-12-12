@@ -1,4 +1,4 @@
-from voucher_ocr.engines.environment import classify_vendor
+from voucher_ocr.reading.engines.environment import classify_vendor
 
 
 def test_classify_vendor():

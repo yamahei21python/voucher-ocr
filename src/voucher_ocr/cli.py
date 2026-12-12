@@ -17,17 +17,19 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import sys
 from pathlib import Path
 
 from .config import Settings
-from .engines.environment import detect_environment
-from .engines.ensemble import EnsembleChecker
-from .engines.ndlocr import NdlocrEngine
-from .engines.rapidocr_engine import RapidOcrEngine
+from .errors import VoucherOcrError
+from .reading.engines.environment import detect_environment
+from .reading.engines.ensemble import EnsembleChecker
+from .reading.engines.ndlocr import NdlocrEngine
+from .reading.engines.rapidocr import RapidOcrEngine
 from .pipeline import VoucherPipeline
-from .router import VendorRouter
-from .store import CompanyStore
+from .routing import VendorRouter
+from .storage.companies import CompanyStore
 
 
 def _settings(args: argparse.Namespace) -> Settings:
@@ -46,7 +48,7 @@ def _cmd_route(args: argparse.Namespace) -> int:
     registry = store.load_registry()
     if args.list:
         for entry in registry:
-            print(entry.id, entry.vendor, entry.aliases)
+            print(entry.id, entry.name, entry.aliases)
         return 0
     text = ""
     if args.text_file:
@@ -136,7 +138,7 @@ def _cmd_propose_template(args: argparse.Namespace) -> int:
 
 
 def _cmd_search(args: argparse.Namespace) -> int:
-    from .records import RecordIndex
+    from .storage.records import RecordIndex
 
     index = RecordIndex(_settings(args))
     records = index.search(
@@ -167,7 +169,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
 
 
 def _cmd_rebuild_index(args: argparse.Namespace) -> int:
-    from .records import RecordIndex
+    from .storage.records import RecordIndex
 
     count = RecordIndex(_settings(args)).rebuild()
     print(f"検索インデックスを再構築しました: {count} 件")
@@ -177,7 +179,7 @@ def _cmd_rebuild_index(args: argparse.Namespace) -> int:
 def _cmd_edit_template(args: argparse.Namespace) -> int:
     import tkinter as tk
 
-    from .gui.template_editor import open_template_editor
+    from .gui.editor import open_template_editor
 
     settings = _settings(args)
     store = CompanyStore(settings)
@@ -196,7 +198,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="voucher-ocr", description="伝票OCRツール")
     parser.add_argument(
         "--data-dir", default=".",
-        help="データ配置の起点（companies/ と templates.json を置く場所）",
+        help="データ配置の起点（companies/ と registry.json を置く場所）",
     )
     sub = parser.add_subparsers(dest="command")
 
@@ -268,7 +270,12 @@ def main(argv: list[str] | None = None) -> int:
     if handler is None:
         parser.print_help()
         return 2
-    return handler(args)
+    logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
+    try:
+        return handler(args)
+    except VoucherOcrError as exc:
+        print(f"エラー: {exc}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

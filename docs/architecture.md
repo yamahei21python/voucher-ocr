@@ -5,7 +5,7 @@
 ```
 PDF/画像をドラッグ&ドロップ
   → 読み取り（テキスト層優先、なければOCR）
-  → 会社判定（choice + confidence + fallback）
+  → 会社判定（vendor_id + confidence + fallback）
   → 人間が会社名を確認・修正（修正は別名として学習）
   → テンプレート抽出（枠/ラベル、ページ役割で振り分け）
   → 検証（2エンジン照合、税額検算、重複チェック）
@@ -18,24 +18,29 @@ PDF/画像をドラッグ&ドロップ
 
 | モジュール | 責務 | 拡張方法 |
 |---|---|---|
-| models / config | データ型と設定 | 項目追加はここから |
-| engines | OCRエンジン抽象化、GPU自動判定、2エンジン照合 | `OcrEngine` Protocolを実装 |
-| router | 会社判定 | ルール→分類モデルへ置換可能 |
-| document | PDF/画像読み取り、ページ役割判定 | 対応形式の追加 |
-| layout / preprocess | 領域種別・読み順・表構造の推定、傾き補正 | 推定規則の追加 |
-| extract | テンプレート抽出（ラベル/領域） | `register_extractor` で方式追加 |
-| proposer | テンプレート案の提案（ルール/LLM） | `TemplateProposer` Protocolを実装 |
-| rules | マニュアル仕分けルールの適用 | ルールデータの追加・改訂 |
-| validate | 税額検算、必須項目チェック | チェック項目の追加 |
-| journal | 仕訳案の生成 | 科目判定の高度化 |
-| exporters | 経理ソフト向け出力 | `register_exporter` で形式追加 |
-| records | 伝票レコード保存とSQLite検索 | 検索条件の追加 |
-| store | 会社フォルダ、登録簿、台帳、重複チェック | 保存先の変更 |
+| domain / config / errors | データ型・設定・例外 | 項目追加はここから |
+| reading | PDF/画像読み取り、ページ役割、レイアウト推定、傾き補正、OCRエンジン | `OcrEngine` Protocolを実装 |
+| routing | 会社判定 | ルール→分類モデルへ置換可能 |
+| extraction | テンプレート抽出（ラベル/領域/regex/static/lines）、汎用抽出、テンプレート提案 | `register_extractor` / `TemplateProposer` |
+| accounting | マニュアル仕分けルール、検算、仕訳案、経理ソフト向け出力 | ルール追加、`register_exporter` |
+| storage | 会社フォルダ、登録簿、台帳、レコード保存とSQLite検索 | 検索条件の追加 |
 | pipeline | 処理の流れ。GUI/CLIはここだけを呼ぶ | 手順の組み替え |
 | gui / cli | 入口 | 画面・コマンドの追加 |
 
-依存は一方向（gui/cli → pipeline → 各部品 → models/config）。
+依存は一方向（gui/cli → pipeline → 各層 → domain/config）。
 コアは標準ライブラリのみで、OCR・PDF・GUIは任意依存。
+
+## レイアウト推定とテンプレート枠の関係
+
+競合しないよう、役割を分けている。
+
+- **レイアウト推定**（見出し/本文/表セル/ヘッダー/フッター/縦書き）は
+  汎用的な文書理解のメタデータ。テンプレート提案、Key-Value抽出、
+  構造Markdown、読み順の材料として使う
+- **テンプレート枠（領域）抽出**は会社固有の正本。レイアウト推定の
+  結果で抽出対象を除外・制限しない。推定が外れても枠抽出は影響を受けない
+- 枠登録エディタでは、登録済み枠（実線・色付き）、提案（破線・橙）、
+  レイアウト推定（点線・灰、既定非表示で切替可）を区別して表示する
 
 ## 設計原則
 
@@ -60,5 +65,5 @@ companies/
     results/        抽出・仕分けレコード（正本JSON）
   ledger.csv        全会社共通の台帳
   index.db          検索用SQLite索引（再構築可能）
-templates.json      会社判定の登録簿（別名含む）
+registry.json       会社判定の登録簿（別名含む）
 ```

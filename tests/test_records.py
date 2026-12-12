@@ -6,9 +6,9 @@ from pathlib import Path
 from conftest import FakeEngine
 
 from voucher_ocr.config import Settings
-from voucher_ocr.engines.ensemble import EnsembleChecker
+from voucher_ocr.reading.engines.ensemble import EnsembleChecker
 from voucher_ocr.pipeline import VoucherPipeline
-from voucher_ocr.records import RecordIndex, VoucherRecord
+from voucher_ocr.storage.records import RecordIndex, VoucherRecord
 
 
 def make_record(**kwargs) -> VoucherRecord:
@@ -75,9 +75,9 @@ def test_rebuild_from_json(tmp_path):
         "vendor": "関西電力",
         "sha256": "abc",
         "fields": {"取引日": "2026-11-04", "合計金額": 3300, "消費税額": 300},
-        "needs_review": [],
+        "review_reasons": [],
         "ensemble": {"verdict": "agree"},
-        "journal_entry": {
+        "journal": {
             "date": "2026-11-04",
             "debit_account": "水道光熱費",
             "credit_account": "未払金",

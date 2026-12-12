@@ -1,4 +1,4 @@
-from voucher_ocr.rules import AccountRule, decide_account
+from voucher_ocr.accounting.rules import AccountRule, decide_account
 
 RULES = [
     AccountRule(account="水道光熱費", tax_category="課税仕入10%",
