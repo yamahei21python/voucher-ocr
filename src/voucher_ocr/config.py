@@ -25,6 +25,7 @@ class Settings:
     ocr_profile: str = "auto"  # "auto"（実測して最速）/ "cpu" / "gpu"
     pdf_dpi: int = 200
     ensemble_default: bool = True  # 2エンジン照合を既定で有効にするか
+    deskew: bool = False  # 傾き補正を読み取り最前段で行うか（座標系は補正後画像が正準）
     route_threshold: float = 0.6  # 会社判定の採用スコア下限
     route_margin: float = 0.15  # 1位と2位のスコア差の下限
     tax_rates: tuple[float, ...] = (0.10, 0.08)  # 税額検算で許容する税率

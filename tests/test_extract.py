@@ -8,7 +8,9 @@ from voucher_ocr.extraction import (
     register_extractor,
 )
 from voucher_ocr.reading import classify_page
-from voucher_ocr.domain import FieldSpec, Page, PageRole, Template
+from voucher_ocr.domain import (
+    FieldSpec, Page, PageRole, Template, TemplateOptions,
+)
 
 SIZE = (640, 860)
 
@@ -44,21 +46,21 @@ def test_classify_page():
 def test_label_extractor_right():
     spec = FieldSpec(name="合計金額", label="合計金額", direction="right")
     page = receipt_page()
-    value = get_extractor("label").extract(page.items, spec, SIZE)
+    value = get_extractor("label").extract(page, spec, TemplateOptions())
     assert value == "¥3,300"
 
 
 def test_label_extractor_same_line():
     spec = FieldSpec(name="消費税額", label="内消費税")
     page = receipt_page()
-    value = get_extractor("label").extract(page.items, spec, SIZE)
+    value = get_extractor("label").extract(page, spec, TemplateOptions())
     assert parse_amount(value) == 300
 
 
 def test_region_extractor():
     spec = FieldSpec(name="合計金額", region=[0.64, 0.51, 0.95, 0.62])
     page = receipt_page()
-    value = get_extractor("region").extract(page.items, spec, SIZE)
+    value = get_extractor("region").extract(page, spec, TemplateOptions())
     assert value == "¥3,300"
 
 

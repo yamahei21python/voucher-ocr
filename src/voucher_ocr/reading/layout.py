@@ -7,28 +7,17 @@ OCR項目（文字＋座標）から、領域種別・読み順・表構造を�
 - 領域種別: 見出し / 本文 / 表セル / ヘッダー / フッター / 縦書き
 - 読み順: XYカット法（段組みを縦の空白で割り、行を横の空白で割る）
 - 表構造: 行・列クラスタリングで明細表をセル格子にする
-- Key-Value: 同じ行で左がラベル・右が値の組を拾う
+
+Key-Value発見は抽出の原始操作（extraction.primitives）側にある。
+ここは座標からの推定だけを担い、抽出の正本にはならない。
 """
 
 from __future__ import annotations
 
 import statistics
 from dataclasses import replace
-from enum import Enum
 
-from ..domain import OcrItem, PageSize
-
-
-class RegionKind(str, Enum):
-    """OCR項目のレイアウト上の役割。"""
-
-    HEADING = "見出し"
-    BODY = "本文"
-    TABLE_CELL = "表セル"
-    HEADER = "ヘッダー"
-    FOOTER = "フッター"
-    VERTICAL = "縦書き"
-    UNKNOWN = "不明"
+from ..domain.document import OcrItem, PageSize, RegionKind
 
 
 def _width(item: OcrItem) -> float:
@@ -144,7 +133,7 @@ def estimate_layout(items: list[OcrItem],
             kind = RegionKind.HEADING
         else:
             kind = RegionKind.BODY
-        result.append(replace(item, layout=kind.value))
+        result.append(replace(item, layout=kind))
     return result
 
 
@@ -211,22 +200,6 @@ def _xy_cut(items: list[OcrItem], vertical: bool) -> list[OcrItem]:
     return ordered
 
 
-def key_value_pairs(items: list[OcrItem]) -> list[tuple[str, str]]:
-    """同じ行で「ラベル 値」の並びになっている組を拾う。
-
-    帳票の項目名→値の対応を、テンプレート無しでも拾えるようにする。
-    2項目の行で、左が数字で終わらず右に数字を含むものを組とみなす。
-    """
-    pairs: list[tuple[str, str]] = []
-    for row in cluster_rows([i for i in items if i.box]):
-        if len(row) != 2:
-            continue
-        label, value = row[0].text.strip(), row[1].text.strip()
-        if label and value and any(ch.isdigit() for ch in value):
-            pairs.append((label, value))
-    return pairs
-
-
 def to_markdown(items: list[OcrItem], page_size: PageSize = (0, 0)) -> str:
     """構造を保ったMarkdownに変換する。
 
@@ -235,11 +208,11 @@ def to_markdown(items: list[OcrItem], page_size: PageSize = (0, 0)) -> str:
     """
     laid = estimate_layout(reading_order(items), page_size)
     lines: list[str] = []
-    table_items = [i for i in laid if i.layout == RegionKind.TABLE_CELL.value]
+    table_items = [i for i in laid if i.layout is RegionKind.TABLE_CELL]
     grid = table_grid(table_items) if table_items else []
     table_done = False
     for item in laid:
-        if item.layout == RegionKind.TABLE_CELL.value:
+        if item.layout is RegionKind.TABLE_CELL:
             if grid and not table_done:
                 lines.append("| " + " | ".join(grid[0]) + " |")
                 lines.append("|" + " --- |" * len(grid[0]))
@@ -247,9 +220,9 @@ def to_markdown(items: list[OcrItem], page_size: PageSize = (0, 0)) -> str:
                     lines.append("| " + " | ".join(row) + " |")
                 table_done = True
             continue
-        if item.layout == RegionKind.HEADING.value:
+        if item.layout is RegionKind.HEADING:
             lines.append("# " + item.text)
-        elif item.layout in (RegionKind.HEADER.value, RegionKind.FOOTER.value):
+        elif item.layout in (RegionKind.HEADER, RegionKind.FOOTER):
             continue
         else:
             lines.append(item.text)

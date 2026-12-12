@@ -19,7 +19,10 @@ from .accounting import (
     validate_fields,
 )
 from .config import Settings
-from .domain import Document, FieldSpec, OcrItem, Page, PageRole, Template
+from .domain import (
+    Document, FieldSpec, OcrItem, Page, PageRole, RegionKind,
+    RoutingEvidence, Template,
+)
 from .errors import (
     ConfigurationError,
     DocumentError,
@@ -32,12 +35,13 @@ from .extraction.proposal import (
     RuleBasedProposer,
     TemplateProposal,
     TemplateProposer,
+    approve_proposal,
 )
 from .pipeline import ProcessResult, VoucherPipeline
 from .routing import VendorRouter, guess_vendor_name
 from .storage import CompanyStore, RecordIndex, VoucherRecord
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 __all__ = [
     # 入口
@@ -51,6 +55,8 @@ __all__ = [
     "OcrItem",
     "FieldSpec",
     "Template",
+    "RegionKind",
+    "RoutingEvidence",
     # 会社判定
     "VendorRouter",
     "guess_vendor_name",
@@ -60,6 +66,7 @@ __all__ = [
     "RuleBasedProposer",
     "LlmTemplateProposer",
     "LlmRequest",
+    "approve_proposal",
     # 仕分け・仕訳・出力
     "AccountRule",
     "decide_account",

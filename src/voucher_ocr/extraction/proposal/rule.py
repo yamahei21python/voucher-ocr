@@ -1,19 +1,22 @@
-"""ルールベースのテンプレート提案（既定・外部送信なし）。"""
+"""ルールベースのテンプレート提案（既定・外部送信なし）。
+
+材料はレイアウト推定と原始操作（value_near_label）。
+確定抽出と同じ原始操作を使うため、提案で見つけた値の取り方は
+承認後の抽出と一致する。ページ・項目の除外は domain.selection
+（Purpose.PROPOSAL）に集約されている。
+"""
 
 from __future__ import annotations
 
 import re
 
-from ...domain import FieldSpec, Page, PageRole
-from ..generic import parse_amount
+from ...domain.document import Page, PageRole, RegionKind
+from ...domain.selection import PageSelector, Purpose, select_pages, visible_items
+from ...domain.template import FieldSpec
+from ..primitives import region_around, value_near_label
+from ..values import parse_amount
 from .base import ProposalField, TemplateProposal
 
-
-# ---------------------------------------------------------------------------
-# ルールベース提案（既定）
-# ---------------------------------------------------------------------------
-
-# 項目 -> 探すラベル候補（優先順）
 _FIELD_LABELS: list[tuple[str, list[str]]] = [
     ("合計金額", ["ご請求金額", "請求金額", "合計金額", "お支払金額", "合計"]),
     ("消費税額", ["内消費税", "消費税額", "消費税"]),
@@ -21,7 +24,6 @@ _FIELD_LABELS: list[tuple[str, list[str]]] = [
     ("登録番号", ["登録番号"]),
 ]
 
-# キーワード -> 借方科目の候補
 _ACCOUNT_HINTS: list[tuple[list[str], str]] = [
     (["電気料金", "ガス料金", "水道料金"], "水道光熱費"),
     (["電話", "通信", "インターネット", "切手", "郵便"], "通信費"),
@@ -32,7 +34,6 @@ _ACCOUNT_HINTS: list[tuple[list[str], str]] = [
 ]
 
 
-
 class RuleBasedProposer:
     """ラベル検出から枠・ラベル案を作る既定の提案器。"""
 
@@ -40,20 +41,20 @@ class RuleBasedProposer:
 
     def propose(self, pages: list[Page], vendor: str) -> TemplateProposal:
         proposal = TemplateProposal(vendor=vendor)
-        full_text = "\n".join(page.text for page in pages)
+        visible = select_pages(pages, PageSelector.parse("any"), Purpose.PROPOSAL)
+        full_text = "\n".join(page.canonical_text for page in visible)
 
         for field_name, labels in _FIELD_LABELS:
-            found = self._find_field(pages, field_name, labels)
+            found = self._find_field(visible, field_name, labels)
             if found:
                 proposal.fields.append(found)
-        # ラベルが無い伝票向けのフォールバック
         found_fields = {pf.spec.name for pf in proposal.fields}
         if "合計金額" not in found_fields:
-            fallback = self._largest_amount(pages)
+            fallback = self._largest_amount(visible)
             if fallback:
                 proposal.fields.append(fallback)
         if "取引日" not in found_fields:
-            fallback = self._date_item(pages)
+            fallback = self._date_item(visible)
             if fallback:
                 proposal.fields.append(fallback)
 
@@ -77,103 +78,47 @@ class RuleBasedProposer:
             )
         return proposal
 
+    @staticmethod
+    def _page_selector(page: Page) -> str:
+        return page.role.value if page.role is not PageRole.UNKNOWN else "any"
+
     def _find_field(
         self, pages: list[Page], field_name: str, labels: list[str]
     ) -> ProposalField | None:
         for label in labels:
             for page in pages:
-                if page.role is PageRole.COVER and len(pages) > 1:
+                items = visible_items(page, Purpose.PROPOSAL)
+                found = value_near_label(items, label, "right")
+                if found is None:
                     continue
-                for item in page.items:
-                    if item.layout in ("ヘッダー", "フッター"):
-                        continue
-                    if label not in item.text:
-                        continue
-                    region, sample = self._value_region(page, item, label)
-                    spec = FieldSpec(
-                        name=field_name,
-                        label=label,
-                        region=region,
-                        sample_text=sample,
-                        page=page.role.value
-                        if page.role is not PageRole.UNKNOWN
-                        else "any",
+                target = found.value_item or found.label_item
+                region = region_around(page.size, target)
+                spec = FieldSpec(
+                    name=field_name,
+                    label=label,
+                    region=region,
+                    sample_text=found.value_text,
+                    page=self._page_selector(page),
+                )
+                confidence = 0.6
+                if region:
+                    confidence = (
+                        0.85
+                        if found.label_item.layout
+                        in (RegionKind.TABLE_CELL, RegionKind.HEADING)
+                        else 0.8
                     )
-                    return ProposalField(
-                        spec=spec,
-                        reason=f"ラベル「{label}」を{page.role.value}ページで検出",
-                        confidence=(0.85 if item.layout in ("表セル", "見出し") else 0.8)
-                        if region else 0.6,
-                    )
+                return ProposalField(
+                    spec=spec,
+                    reason=f"ラベル「{label}」を{page.role.value}ページで検出",
+                    confidence=confidence,
+                )
         return None
 
-    @staticmethod
-    def _region_around(page: Page, item) -> list[float] | None:
-        """OCR項目の外接矩形を少し広げて相対座標の枠にする。"""
-        width, height = page.size
-        if not width or not height:
-            return None
-        x0, y0, x1, y1 = item.bbox
-        pad_x, pad_y = width * 0.03, height * 0.02
-        return [
-            round(max(0.0, (x0 - pad_x) / width), 4),
-            round(max(0.0, (y0 - pad_y) / height), 4),
-            round(min(1.0, (x1 + pad_x) / width), 4),
-            round(min(1.0, (y1 + pad_y) / height), 4),
-        ]
-
-    @staticmethod
-    def _value_region(
-        page: Page, label_item, label: str
-    ) -> tuple[list[float] | None, str]:
-        """ラベルの右（または同行）にある値の周りに、広めの枠を作る。
-
-        戻り値は (枠, 値の見本テキスト)。
-        """
-        width, height = page.size
-        if not width or not height:
-            return None, ""
-        lx0, ly0, lx1, ly1 = label_item.bbox
-        # 同行に値が含まれる場合はラベル項目自体の枠を広げる
-        rest = label_item.text.split(label, 1)[1]
-        target_box = None
-        sample = ""
-        if any(ch.isdigit() for ch in rest):
-            target_box = label_item.bbox
-            sample = rest.strip()
-        else:
-            best = None
-            for other in page.items:
-                if other is label_item:
-                    continue
-                cx, cy = other.center
-                if cx > lx1 and ly0 - 10 <= cy <= ly1 + 10:
-                    if best is None or cx < best[0]:
-                        best = (cx, other)
-            if best:
-                target_box = best[1].bbox
-                sample = best[1].text
-        if target_box is None:
-            return None, sample
-        x0, y0, x1, y1 = target_box
-        pad_x, pad_y = width * 0.03, height * 0.02
-        region = [
-            round(max(0.0, (x0 - pad_x) / width), 4),
-            round(max(0.0, (y0 - pad_y) / height), 4),
-            round(min(1.0, (x1 + pad_x) / width), 4),
-            round(min(1.0, (y1 + pad_y) / height), 4),
-        ]
-        return region, sample
-
     def _largest_amount(self, pages: list[Page]) -> ProposalField | None:
-        """ラベルが無い場合、最大の金額項目を合計金額の候補にする。"""
         best = None
         for page in pages:
-            if page.role is PageRole.COVER and len(pages) > 1:
-                continue
-            for item in page.items:
-                if item.layout in ("ヘッダー", "フッター"):
-                    continue
+            for item in visible_items(page, Purpose.PROPOSAL):
                 if "¥" not in item.text and "\\" not in item.text:
                     continue
                 amount = parse_amount(item.text)
@@ -182,14 +127,11 @@ class RuleBasedProposer:
         if best is None:
             return None
         _, page, item = best
-        region = self._region_around(page, item)
         return ProposalField(
             spec=FieldSpec(
                 name="合計金額",
-                region=region,
-                page=page.role.value
-                if page.role is not PageRole.UNKNOWN
-                else "any",
+                region=region_around(page.size, item),
+                page=self._page_selector(page),
                 sample_text=item.text,
             ),
             reason="ラベルが無いため最大の金額項目を候補にした",
@@ -198,18 +140,13 @@ class RuleBasedProposer:
 
     def _date_item(self, pages: list[Page]) -> ProposalField | None:
         for page in pages:
-            if page.role is PageRole.COVER and len(pages) > 1:
-                continue
-            for item in page.items:
+            for item in visible_items(page, Purpose.PROPOSAL):
                 if re.search(r"\d{4}[/年]\d{1,2}[/月]\d{1,2}", item.text):
-                    region = self._region_around(page, item)
                     return ProposalField(
                         spec=FieldSpec(
                             name="取引日",
-                            region=region,
-                            page=page.role.value
-                            if page.role is not PageRole.UNKNOWN
-                            else "any",
+                            region=region_around(page.size, item),
+                            page=self._page_selector(page),
                             sample_text=item.text,
                         ),
                         reason="日付らしい項目を検出",
@@ -230,10 +167,3 @@ class RuleBasedProposer:
                 if abs(total - round((total - tax) * (1 + rate))) <= 2:
                     return label
         return ""
-
-
-# ---------------------------------------------------------------------------
-# LLM提案（任意の追加実装。接続は利用者が注入する）
-# ---------------------------------------------------------------------------
-
-

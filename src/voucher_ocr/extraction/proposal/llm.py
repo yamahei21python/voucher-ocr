@@ -12,7 +12,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from ...domain import FieldSpec, Page, PageRole
+from ...domain.document import Page, PageRole
+from ...domain.template import FieldSpec
+from ..primitives import region_around
 from .base import ProposalField, TemplateProposal
 
 @dataclass
@@ -137,7 +139,7 @@ class LlmTemplateProposer:
             if item_id in item_map:
                 # 枠座標はOCR項目の座標から導出する（幻覚防止）
                 page, item = item_map[item_id]
-                region = cls._region_from_item(page, item)
+                region = region_around(page.size, item)
                 sample_text = item.text
                 if page_selector == "any" and page.role is not PageRole.UNKNOWN:
                     page_selector = page.role.value
@@ -163,22 +165,6 @@ class LlmTemplateProposer:
                 ProposalField(spec=spec, reason=reason, confidence=confidence)
             )
         return proposal
-
-    @staticmethod
-    def _region_from_item(page: Page, item) -> list[float] | None:
-        """OCR項目の外接矩形を少し広げて相対座標の枠にする。"""
-        width, height = page.size
-        if not width or not height:
-            return None
-        x0, y0, x1, y1 = item.bbox
-        pad_x, pad_y = width * 0.03, height * 0.02
-        return [
-            round(max(0.0, (x0 - pad_x) / width), 4),
-            round(max(0.0, (y0 - pad_y) / height), 4),
-            round(min(1.0, (x1 + pad_x) / width), 4),
-            round(min(1.0, (y1 + pad_y) / height), 4),
-        ]
-
 
 def _clamp_region(region) -> list[float] | None:
     try:

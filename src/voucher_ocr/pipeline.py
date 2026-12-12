@@ -25,9 +25,12 @@ from .reading.engines.ensemble import EnsembleChecker
 from .reading.engines.ndlocr import NdlocrEngine
 from .reading.engines.rapidocr import RapidOcrEngine
 from .accounting.exporters import get_exporter
-from .extraction import extract_generic_fields, extract_template_fields
+from .extraction.fields import extract_fields
+from .extraction.tables import cross_check_detail
+from .reading.layout import table_grid
 from .accounting.journal import JournalBuilder, JournalEntry
 from .domain import Document, EnsembleResult, RouteResult
+from .domain.vendor import RoutingEvidence
 from .extraction.proposal import RuleBasedProposer, TemplateProposal, TemplateProposer
 from .storage.records import RecordIndex, VoucherRecord, now_iso
 from .routing import VendorRouter, guess_vendor_name
@@ -49,6 +52,7 @@ class ProcessResult:
     duplicate_of: str | None = None
     journal_entry: JournalEntry | None = None
     learned_alias: bool = False
+    field_sources: dict[str, str] = field(default_factory=dict)
     log: list[str] = field(default_factory=list)
 
     @property
@@ -97,7 +101,9 @@ class VoucherPipeline:
         self, path: Path
     ) -> tuple[Document, str, RouteResult]:
         document = self.reader.read(path)
-        guessed, route_result = guess_vendor_name(document.text, self.router())
+        guessed, route_result = guess_vendor_name(
+            RoutingEvidence.from_text(document.canonical_text), self.router()
+        )
         return document, guessed, route_result
 
     def propose_template(
@@ -154,25 +160,31 @@ class VoucherPipeline:
             document = self.reader.read(path)
 
         template = self.store.load_template(vendor)
-        fields = extract_generic_fields(document.text, template)
-
-        # テンプレートの枠/ラベル指定があればそちらを優先（PDFも可）
-        if template.fields:
+        # 抽出は1箇所（extraction.fields.extract_fields）で行う。
+        # テンプレートが正本、汎用抽出は欠けた項目だけを埋める
+        # フォールバックであり、出所は ExtractedFields.sources に残る。
+        pages = document.pages
+        if template.fields and not pages:
             try:
                 with tempfile.TemporaryDirectory() as tmp:
                     pages = self.reader.ocr_pages(path, Path(tmp))
-                # テンプレート抽出を優先。金額以外の型（日付文字列・
-                # 明細リスト・固定値など）もそのまま取り込む
-                fields.update(extract_template_fields(pages, template))
             except Exception as exc:
-                logger.warning("テンプレート抽出を省略: %s", exc)
-                result.log.append(f"テンプレート抽出を省略: {exc}")
+                logger.warning("テンプレート抽出用OCRを省略: %s", exc)
+                result.log.append(f"テンプレート抽出用OCRを省略: {exc}")
+        extracted = extract_fields(pages, document.canonical_text, template)
+        fields = extracted.values
+        result.field_sources = {
+            name: source.value for name, source in extracted.sources.items()
+        }
+        # 明細の二経路（lines確定抽出 vs 表格子）を突き合わせて検算する
+        grids = [table_grid(page.items) for page in pages]
 
         review_reasons = validate_fields(
             fields,
             self.settings.tax_rates,
             required_fields=template.required_fields or None,
         )
+        review_reasons += cross_check_detail(fields, template, grids)
 
         ensemble_result: EnsembleResult | None = None
         if use_ensemble:

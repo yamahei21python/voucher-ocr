@@ -1,12 +1,18 @@
-"""テンプレートが無い場合の汎用抽出。"""
+"""汎用抽出（フォールバック）。
+
+テンプレートで取れなかった項目だけを埋めるための最後の手段であり、
+正本ではない。合流の優先順位は extraction.fields.merge_fields が決める。
+入力は正準テキスト。
+"""
 
 from __future__ import annotations
 
 import re
+from datetime import datetime
 from typing import Any
 
 from ..domain.template import Template
-from .extractors import parse_amount, preprocess_text
+from .values import preprocess_text
 
 
 

@@ -1,32 +1,24 @@
-"""テンプレート案の提案層。
+"""テンプレート案の提案と承認。
 
-新規の会社が来たとき、伝票画像とOCR結果（文字＋座標）から
-テンプレート案（項目ごとのラベル/領域、科目・税区分の候補）を作る。
+提案器は1つのインターフェース（TemplateProposer）に統一する。
+ルールベース（既定・外部送信なし）も LLM 提案（任意接続）も、
+同じ TemplateProposal を返し、承認フローは共通:
 
-- 既定実装はルールベース（外部送信なし、LLM依存なし）
-- LLM提案は任意の追加実装。``LlmTemplateProposer`` は
-  「LlmRequest（プロンプト＋ページ画像）→ 応答文字列」の callable を
-  注入する形なので、ローカルVisionモデルでも外部APIでも、
-  利用者が用意した接続を差し込める。画像を外部送信するかどうかは
-  利用者判断であり、このパッケージ自体は送信しない。
-- LLMの出力は座標の直接生成ではなく、「OCR項目のどれがどの
-  フィールドか」の対応付けを基本とし、枠座標はOCR項目の座標から
-  導出する（座標の幻覚防止）。画像はレイアウト・表構造・印影などの
-  文脈理解に使う。
-- 提案はあくまで「案」。枠登録エディタに表示され、人間が枠を
-  修正・確認して初めて保存される（自動保存しない）。
+  提案 → 人間が枠登録エディタで確認・修正 → approve_proposal()
+       → Template として保存（ここで初めて正本になる）
+
+案は自動保存しない。LLMの出力は座標の直接生成ではなく
+「OCR項目のどれがどのフィールドか」の対応付けを基本とし、
+枠座標はOCR項目の座標から導出する（座標の幻覚防止）。
 """
 
 from __future__ import annotations
 
-import json
-import re
 from dataclasses import dataclass, field
-from pathlib import Path
-from typing import Callable, Protocol
+from typing import Protocol
 
-from ..generic import parse_amount
-from ...domain import FieldSpec, Page, PageRole, Template
+from ...domain.document import Page
+from ...domain.template import FieldSpec, Template
 
 
 @dataclass
@@ -40,7 +32,7 @@ class ProposalField:
 
 @dataclass
 class TemplateProposal:
-    """テンプレート案全体。保存前の下書き。"""
+    """テンプレート案全体。保存前の下書きであり、正本ではない。"""
 
     vendor: str
     fields: list[ProposalField] = field(default_factory=list)
@@ -48,16 +40,6 @@ class TemplateProposal:
     credit_account: str = ""
     tax_category: str = ""
     notes: list[str] = field(default_factory=list)
-
-    def to_template(self) -> Template:
-        """人間が確認した後に保存するための Template へ変換する。"""
-        return Template(
-            vendor=self.vendor,
-            fields=[proposal.spec for proposal in self.fields],
-            debit_account=self.debit_account,
-            credit_account=self.credit_account,
-            tax_category=self.tax_category,
-        )
 
     def to_dict(self) -> dict:
         return {
@@ -82,12 +64,34 @@ class TemplateProposal:
 class TemplateProposer(Protocol):
     """テンプレート案を作る部品。実装を差し替え可能にする。
 
-    入力の pages は、OCR結果（文字＋座標）とページ画像
-    （Page.image_path）の両方を持つ。ルールベースはOCR結果だけを使い、
-    LLM提案は画像も文脈として使う。
+    入力の pages は正準ページ（OCR結果＋正準ページ画像）。
+    ルールベースはOCR結果だけを使い、LLM提案は画像も文脈として使う。
     """
 
     name: str
 
     def propose(self, pages: list[Page], vendor: str) -> TemplateProposal:
         ...
+
+
+def approve_proposal(
+    proposal: TemplateProposal, existing: Template | None = None
+) -> Template:
+    """人間が確認した提案を、保存可能な Template に変換する共通承認フロー。
+
+    既存テンプレートがある場合は、既存項目を上書きせず不足分だけ足す。
+    科目・税区分の既定値も、未設定の場合のみ提案で埋める。
+    保存そのものは呼び出し側（store）が行う。
+    """
+    template = existing or Template(vendor=proposal.vendor)
+    known = {spec.name for spec in template.fields}
+    for proposal_field in proposal.fields:
+        if proposal_field.spec.name not in known:
+            template.fields.append(proposal_field.spec)
+    if proposal.debit_account and not template.debit_account:
+        template.debit_account = proposal.debit_account
+    if proposal.credit_account and not template.credit_account:
+        template.credit_account = proposal.credit_account
+    if proposal.tax_category and not template.tax_category:
+        template.tax_category = proposal.tax_category
+    return template

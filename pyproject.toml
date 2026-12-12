@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "voucher-ocr"
-version = "0.1.0"
+version = "0.3.0"
 description = "伝票OCRツール: 会社判定ルーティング + テンプレート抽出 + 検算（ローカル完結）"
 readme = "README.md"
 requires-python = ">=3.10"

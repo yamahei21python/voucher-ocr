@@ -25,7 +25,7 @@ from tkinter import messagebox, simpledialog
 
 from ..config import Settings
 from ..reading.reader import render_pdf_pages
-from ..extraction.proposal import TemplateProposal
+from ..extraction.proposal import TemplateProposal, approve_proposal
 from ..domain import OcrItem
 from ..storage.companies import CompanyStore
 
@@ -178,7 +178,7 @@ class TemplateEditor(tk.Toplevel):
             )
             self.canvas.create_text(
                 x0 * sx + 2, y0 * sy + 6, anchor="nw",
-                text=item.layout, fill="gray", tags="layout",
+                text=item.layout.value, fill="gray", tags="layout",
                 font=("", 8),
             )
 
@@ -186,18 +186,9 @@ class TemplateEditor(tk.Toplevel):
         """人間が確認した提案を保存する。ここで初めてファイルに書く。"""
         if not self.proposal:
             return
-        template = self.store.load_template(self.vendor)
-        proposed = self.proposal.to_template()
-        existing = {spec.name for spec in template.fields}
-        for spec in proposed.fields:
-            if spec.name not in existing:
-                template.fields.append(spec)
-        if proposed.debit_account and not template.debit_account:
-            template.debit_account = proposed.debit_account
-        if proposed.credit_account and not template.credit_account:
-            template.credit_account = proposed.credit_account
-        if proposed.tax_category and not template.tax_category:
-            template.tax_category = proposed.tax_category
+        template = approve_proposal(
+            self.proposal, existing=self.store.load_template(self.vendor)
+        )
         path = self.store.save_template(self.vendor, template)
         self.canvas.delete("proposal")
         self.proposal = None

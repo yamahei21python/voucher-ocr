@@ -2,7 +2,7 @@
 
 入力テキスト（会社名だけでもOCR全文でも可）から、どの会社の
 テンプレートを使うかを choice + confidence + fallback で返す。
-判定材料は会社名・別名・キーワード・登録番号の照合のみで、
+判定材料は RoutingEvidence（会社名・別名・判定キーワード・登録番号）のみで、
 金額や日付の判定はここでは行わない（OCR＋スクリプト側の仕事）。
 """
 
@@ -12,7 +12,9 @@ import re
 import unicodedata
 from difflib import SequenceMatcher
 
-from .domain import RouteCandidate, RouteResult, VendorEntry
+from .domain.vendor import (
+    RouteCandidate, RouteResult, RoutingEvidence, VendorEntry,
+)
 
 # 初期登録簿。運用の中で会社が増えたら登録簿ファイル側に追記される。
 DEFAULT_REGISTRY: list[VendorEntry] = [
@@ -20,25 +22,25 @@ DEFAULT_REGISTRY: list[VendorEntry] = [
         id="kansai-electric",
         name="関西電力",
         aliases=["関西電力株式会社", "KEPCO"],
-        keywords=["電気料金", "ご使用量", "検針"],
+        routing_keywords=["電気料金", "ご使用量", "検針"],
     ),
     VendorEntry(
         id="osaka-gas",
         name="大阪ガス",
         aliases=["大阪瓦斯", "Daigas"],
-        keywords=["ガス料金", "ご使用量"],
+        routing_keywords=["ガス料金", "ご使用量"],
     ),
     VendorEntry(
         id="jr-west",
         name="JR西日本",
         aliases=["西日本旅客鉄道"],
-        keywords=["乗車券", "領収書", "きっぷ"],
+        routing_keywords=["乗車券", "きっぷ"],
     ),
     VendorEntry(
         id="japan-post",
         name="日本郵便",
         aliases=["郵便局"],
-        keywords=["切手", "郵便料金"],
+        routing_keywords=["切手", "郵便料金"],
     ),
 ]
 
@@ -59,7 +61,7 @@ def score_entry(
     除外キーワードに当たった場合はスコア0で候補から外す
     （似た会社名・別会社の伝票を取り違えないため）。
     """
-    for keyword in entry.exclude_keywords:
+    for keyword in entry.exclude_routing_keywords:
         if normalize(keyword) and normalize(keyword) in text_norm:
             return 0.0, [f"除外キーワード:{keyword}"]
     score = 0.0
@@ -84,7 +86,7 @@ def score_entry(
             score += 0.85 * best
             reasons.append(f"会社名あいまい一致:{best:.2f}")
 
-    for keyword in entry.keywords:
+    for keyword in entry.routing_keywords:
         if normalize(keyword) in text_norm:
             score += 0.1
             reasons.append(f"キーワード:{keyword}")
@@ -112,7 +114,8 @@ class VendorRouter:
         self.threshold = threshold
         self.margin = margin
 
-    def route(self, text: str) -> RouteResult:
+    def route(self, evidence: str | RoutingEvidence) -> RouteResult:
+        text = evidence.text if isinstance(evidence, RoutingEvidence) else evidence
         text_norm = normalize(text)
         scored: list[RouteCandidate] = []
         for entry in self.registry:
@@ -162,13 +165,16 @@ class VendorRouter:
         )
 
 
-def guess_vendor_name(text: str, router: VendorRouter) -> tuple[str, RouteResult]:
+def guess_vendor_name(
+    evidence: str | RoutingEvidence, router: VendorRouter
+) -> tuple[str, RouteResult]:
     """会社名候補を推測する。
 
     既知の会社に当たればその名、なければテキスト先頭付近から
     会社名らしい行を拾う（人間が確認・修正する前提の候補）。
     """
-    result = router.route(text)
+    text = evidence.text if isinstance(evidence, RoutingEvidence) else evidence
+    result = router.route(evidence)
     if result.vendor_id and result.vendor_name:
         return result.vendor_name, result
     for line in text.splitlines()[:10]:

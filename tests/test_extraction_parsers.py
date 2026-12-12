@@ -1,7 +1,7 @@
 """regex / static / lines パーサー等のテスト。
 
 regex / static / lines 方式、required_fields、options、
-会社判定の exclude_keywords / priority、後方互換を確認する。
+会社判定の exclude_routing_keywords / priority、形式の往復を確認する。
 """
 
 from conftest import make_item
@@ -231,16 +231,16 @@ def test_required_fields_default_unchanged():
     ]
 
 
-# --- 会社判定: exclude_keywords / priority ---------------------------------
+# --- 会社判定: exclude_routing_keywords / priority ---------------------------------
 
 
-def test_router_exclude_keywords():
+def test_router_exclude_routing_keywords():
     registry = [
         VendorEntry(
             id="kansai-electric",
             name="関西電力",
-            keywords=["電気料金"],
-            exclude_keywords=["関西電力送配電"],
+            routing_keywords=["電気料金"],
+            exclude_routing_keywords=["関西電力送配電"],
         ),
         VendorEntry(id="kansai-transmission", name="関西電力送配電"),
     ]
@@ -255,14 +255,14 @@ def test_router_exclude_keywords():
 
 def test_router_priority_breaks_tie():
     registry = [
-        VendorEntry(id="a", name="共通商事", keywords=["請求書"], priority=0),
-        VendorEntry(id="b", name="共通商事", keywords=["請求書"], priority=10),
+        VendorEntry(id="a", name="共通商事", routing_keywords=["共通商事専用"], priority=0),
+        VendorEntry(id="b", name="共通商事", routing_keywords=["共通商事専用"], priority=10),
     ]
-    result = VendorRouter(registry).route("共通商事\n請求書")
+    result = VendorRouter(registry).route("共通商事\n共通商事専用")
     assert result.vendor_id == "b"
 
 
-# --- 後方互換 --------------------------------------------------------------
+# --- 形式の往復 --------------------------------------------------------------
 
 
 def test_template_json_roundtrip_is_stable():
@@ -306,10 +306,10 @@ def test_vendor_entry_roundtrip_with_new_keys():
     entry = VendorEntry(
         id="x",
         name="共通商事",
-        exclude_keywords=["別会社"],
+        exclude_routing_keywords=["別会社"],
         priority=5,
     )
     restored = VendorEntry.from_dict(entry.to_dict())
-    assert restored.exclude_keywords == ["別会社"]
+    assert restored.exclude_routing_keywords == ["別会社"]
     assert restored.priority == 5
     assert entry.to_dict()["name"] == "共通商事"

@@ -21,22 +21,26 @@ PDF/画像をドラッグ&ドロップ
 | domain / config / errors | データ型・設定・例外 | 項目追加はここから |
 | reading | PDF/画像読み取り、ページ役割、レイアウト推定、傾き補正、OCRエンジン | `OcrEngine` Protocolを実装 |
 | routing | 会社判定 | ルール→分類モデルへ置換可能 |
-| extraction | テンプレート抽出（ラベル/領域/regex/static/lines）、汎用抽出、テンプレート提案 | `register_extractor` / `TemplateProposer` |
+| extraction | 確定抽出（primitives/extractors/fields/tables）とテンプレート提案。推定に依存しない | `register_extractor` / `TemplateProposer` |
 | accounting | マニュアル仕分けルール、検算、仕訳案、経理ソフト向け出力 | ルール追加、`register_exporter` |
 | storage | 会社フォルダ、登録簿、台帳、レコード保存とSQLite検索 | 検索条件の追加 |
 | pipeline | 処理の流れ。GUI/CLIはここだけを呼ぶ | 手順の組み替え |
 | gui / cli | 入口 | 画面・コマンドの追加 |
 
 依存は一方向（gui/cli → pipeline → 各層 → domain/config）。
+特に extraction 層は reading 層を import しない（確定抽出が
+レイアウト推定に依存しないことの構造保証）。正準ページ
+（座標系・読み順・正準テキスト）の生成は reading 層だけが行う。
 コアは標準ライブラリのみで、OCR・PDF・GUIは任意依存。
+詳細な設計判断は [design-notes.md](design-notes.md) を参照。
 
 ## レイアウト推定とテンプレート枠の関係
 
 競合しないよう、役割を分けている。
 
 - **レイアウト推定**（見出し/本文/表セル/ヘッダー/フッター/縦書き）は
-  汎用的な文書理解のメタデータ。テンプレート提案、Key-Value抽出、
-  構造Markdown、読み順の材料として使う
+  汎用的な文書理解のメタデータ。テンプレート提案、構造Markdown、
+  読み順の材料として使う。Key-Value発見は抽出の原始操作側にある
 - **テンプレート枠（領域）抽出**は会社固有の正本。レイアウト推定の
   結果で抽出対象を除外・制限しない。推定が外れても枠抽出は影響を受けない
 - 枠登録エディタでは、登録済み枠（実線・色付き）、提案（破線・橙）、

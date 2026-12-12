@@ -9,7 +9,9 @@ from voucher_ocr.config import Settings
 from voucher_ocr.reading.engines.ensemble import EnsembleChecker
 from voucher_ocr.domain import Page, PageRole
 from voucher_ocr.pipeline import VoucherPipeline
-from voucher_ocr.extraction.proposal import LlmRequest, LlmTemplateProposer, RuleBasedProposer
+from voucher_ocr.extraction.proposal import (
+    LlmRequest, LlmTemplateProposer, RuleBasedProposer, approve_proposal,
+)
 
 SIZE = (640, 860)
 
@@ -42,9 +44,9 @@ def test_rule_based_proposal():
     assert proposal.tax_category == "課税仕入10%"
 
 
-def test_rule_based_proposal_to_template():
+def test_approve_proposal():
     proposal = RuleBasedProposer().propose([receipt_page()], "関西電力")
-    template = proposal.to_template()
+    template = approve_proposal(proposal)
     assert template.vendor == "関西電力"
     assert template.debit_account == "水道光熱費"
     assert any(spec.name == "合計金額" for spec in template.fields)

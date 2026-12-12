@@ -1,10 +1,10 @@
 import math
 
+from voucher_ocr.domain import OcrItem, RegionKind
+from voucher_ocr.extraction.primitives import key_value_pairs
 from voucher_ocr.reading.layout import (
-    RegionKind, estimate_layout, key_value_pairs, reading_order,
-    table_grid, to_markdown,
+    estimate_layout, reading_order, table_grid, to_markdown,
 )
-from voucher_ocr.domain import OcrItem
 from voucher_ocr.reading.preprocess import estimate_skew_angle
 
 
@@ -22,10 +22,10 @@ def test_heading_and_header_footer():
         item("フッター", 500, 950, w=80, h=12),
     ]
     laid = {i.text: i.layout for i in estimate_layout(items, (640, 1000))}
-    assert laid["請求書"] == RegionKind.HEADING.value
-    assert laid["ページ1"] == RegionKind.HEADER.value
-    assert laid["フッター"] == RegionKind.FOOTER.value
-    assert laid["本文です"] == RegionKind.BODY.value
+    assert laid["請求書"] == RegionKind.HEADING
+    assert laid["ページ1"] == RegionKind.HEADER
+    assert laid["フッター"] == RegionKind.FOOTER
+    assert laid["本文です"] == RegionKind.BODY
 
 
 def test_reading_order_two_columns():

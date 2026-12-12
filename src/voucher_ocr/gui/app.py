@@ -133,9 +133,9 @@ class App:
             )
             self.log(f"--- 読み取り結果（{document.method}）---")
             self.log(document.text[:1500])
-            if route_result.vendor_name_name_id:
+            if route_result.vendor_id:
                 self.log(
-                    f"ルーティング: {route_result.vendor_name_name}"
+                    f"ルーティング: {route_result.vendor_name}"
                     f"（確信度 {route_result.confidence:.2f} / "
                     f"{', '.join(route_result.reasons)}）"
                 )

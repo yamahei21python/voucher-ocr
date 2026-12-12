@@ -135,7 +135,7 @@ src/voucher_ocr/
   errors.py        例外の統一
   domain/          データ型（document / template / vendor / results）
   reading/         読み取り（reader / roles / layout / preprocess / engines）
-  extraction/      項目抽出（extractors / generic / proposal）
+  extraction/      確定抽出（primitives / extractors / fields / tables / generic）と提案（proposal）
   routing.py       会社判定
   accounting/      仕分けルール・検算・仕訳案・出力
   storage/         会社フォルダ・登録簿・台帳・レコード検索
@@ -147,7 +147,7 @@ tests/             pytest（OCR実機なしで回る単体テスト中心）
 
 依存は一方向: gui/cli → pipeline → 各層 → domain/config。
 レイアウト推定（見出し/表セル等）は汎用的な文書理解のメタデータで、
-提案・Key-Value抽出・構造Markdown・読み順の材料。テンプレート枠は
+提案・構造Markdown・読み順の材料。テンプレート枠は
 会社固有の正本であり、レイアウト推定で抽出対象を除外・制限しない。
 
 ## 拡張方法
@@ -161,18 +161,18 @@ box が空の `OcrItem` を返してよい（領域抽出は効かないが照�
 
 ### 抽出方式を足す
 
-`extract.Extractor` プロトコルを満たすクラスを書き、
+`extraction.Extractor` プロトコルを満たすクラスを書き、
 `register_extractor("方式名", ...)` で登録する。
-`FieldSpec.kind` がそのキーになる。
+`FieldSpec.parser` がそのキーになる。
 
 ### テンプレート提案にLLMを使う
 
 既定はルールベース提案（ラベル検出から枠・ラベル案と科目候補を作る。
-外部送信なし）。LLM提案は任意の追加実装で、`proposer.LlmTemplateProposer`
+外部送信なし）。LLM提案は任意の追加実装で、`LlmTemplateProposer`
 に接続用 callable を注入する:
 
 ```python
-from voucher_ocr.proposer import LlmTemplateProposer, LlmRequest
+from voucher_ocr.extraction.proposal import LlmTemplateProposer, LlmRequest
 
 def my_client(request: LlmRequest) -> str:
     # request.prompt と request.image_paths（伝票のページ画像）を
@@ -263,4 +263,5 @@ OCR実機なしで回る単体テスト中心（ルーター、抽出、ペー�
 
 - [項目の意味](docs/fields.md) — 各項目がどこから来て何に使われるか
 - [システム構成](docs/architecture.md) — モジュール責務、設計原則、データ配置
-- [会社マニュアルとの紐づけ](docs/manual-rules.md) — 仕分けルールの構造化と判定優先順位
+- [会社マニュアルとの紐づけ](docs/manual-rules.md)
+- [設計判断](docs/design-notes.md) — 競合が起きない構成の考え方 — 仕分けルールの構造化と判定優先順位
