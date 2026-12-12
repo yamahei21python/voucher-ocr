@@ -4,14 +4,16 @@ import json
 from pathlib import Path
 
 from conftest import FakeEngine, make_item
-
 from voucher_ocr.config import Settings
-from voucher_ocr.reading.engines.ensemble import EnsembleChecker
 from voucher_ocr.domain import Page, PageRole
-from voucher_ocr.pipeline import VoucherPipeline
 from voucher_ocr.extraction.proposal import (
-    LlmRequest, LlmTemplateProposer, RuleBasedProposer, approve_proposal,
+    LlmRequest,
+    LlmTemplateProposer,
+    RuleBasedProposer,
+    approve_proposal,
 )
+from voucher_ocr.pipeline import VoucherPipeline
+from voucher_ocr.reading.engines.ensemble import EnsembleChecker
 
 SIZE = (640, 860)
 
@@ -26,7 +28,10 @@ def receipt_page(image_path: Path | None = None) -> Page:
         make_item("(内消費税 ¥300)", 60, 530, 200, 30),
     ]
     return Page(
-        index=0, items=items, size=SIZE, role=PageRole.INVOICE,
+        index=0,
+        items=items,
+        size=SIZE,
+        role=PageRole.INVOICE,
         image_path=image_path,
     )
 
@@ -110,9 +115,7 @@ def test_llm_proposer_direct_region_flagged():
             }
         )
 
-    proposal = LlmTemplateProposer(fake_client).propose(
-        [receipt_page()], "関西電力"
-    )
+    proposal = LlmTemplateProposer(fake_client).propose([receipt_page()], "関西電力")
     assert len(proposal.fields) == 1
     field = proposal.fields[0]
     assert field.spec.region[2] == 1.0  # 範囲内に丸められる

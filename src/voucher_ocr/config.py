@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from os import environ
 from pathlib import Path
 
 
@@ -32,6 +33,36 @@ class Settings:
     export_format: str = "generic-csv"  # 仕訳案の出力形式（exporters レジストリ）
     export_journal: bool = True  # 処理のたびに仕訳案を追記出力するか
     proposer: str = "rule"  # テンプレート提案器: "rule"（既定）/ "llm"（要・接続注入）
+
+    def __post_init__(self) -> None:
+        """設定値の妥当性を入口で検証する（誤設定を後段で踏まない）。"""
+        if self.ocr_model not in ("medium", "small"):
+            raise ValueError(f"ocr_model が不正です: {self.ocr_model}")
+        if self.ocr_profile not in ("auto", "cpu", "gpu"):
+            raise ValueError(f"ocr_profile が不正です: {self.ocr_profile}")
+        if self.proposer not in ("rule", "llm"):
+            raise ValueError(f"proposer が不正です: {self.proposer}")
+        if not 72 <= self.pdf_dpi <= 600:
+            raise ValueError(f"pdf_dpi は72〜600で指定してください: {self.pdf_dpi}")
+        for name in ("route_threshold", "route_margin"):
+            value = getattr(self, name)
+            if not 0.0 <= value <= 1.0:
+                raise ValueError(f"{name} は0〜1で指定してください: {value}")
+        if not self.tax_rates or any(not 0.0 <= r < 1.0 for r in self.tax_rates):
+            raise ValueError(f"tax_rates が不正です: {self.tax_rates}")
+        self.data_dir = Path(self.data_dir)
+
+    @classmethod
+    def from_env(cls, data_dir: Path | str | None = None) -> Settings:
+        """環境変数 VOUCHER_OCR_DATA_DIR を既定値として読む。
+
+        引数で明示された data_dir が優先。外部送信に関わる設定は
+        環境変数では変えられない（既定で外部送信しない原則を守る）。
+        """
+        if data_dir is not None:
+            return cls(data_dir=Path(data_dir))
+        env_dir = environ.get("VOUCHER_OCR_DATA_DIR")
+        return cls(data_dir=Path(env_dir)) if env_dir else cls()
 
     @property
     def registry_path(self) -> Path:

@@ -3,7 +3,10 @@ import math
 from voucher_ocr.domain import OcrItem, RegionKind
 from voucher_ocr.extraction.primitives import key_value_pairs
 from voucher_ocr.reading.layout import (
-    estimate_layout, reading_order, table_grid, to_markdown,
+    estimate_layout,
+    reading_order,
+    table_grid,
+    to_markdown,
 )
 from voucher_ocr.reading.preprocess import estimate_skew_angle
 
@@ -31,8 +34,10 @@ def test_heading_and_header_footer():
 def test_reading_order_two_columns():
     # 左段2行・右段2行。行単位で混ぜず、左段を読み終えてから右段
     items = [
-        item("右1", 400, 100), item("左2", 50, 150),
-        item("右2", 400, 150), item("左1", 50, 100),
+        item("右1", 400, 100),
+        item("左2", 50, 150),
+        item("右2", 400, 150),
+        item("左1", 50, 100),
     ]
     assert [i.text for i in reading_order(items)] == ["左1", "左2", "右1", "右2"]
 
@@ -61,8 +66,10 @@ def test_table_grid_and_markdown():
 
 def test_key_value_pairs():
     items = [
-        item("合計金額", 50, 100), item("¥3,300", 300, 100),
-        item("消費税", 50, 150), item("¥300", 300, 150),
+        item("合計金額", 50, 100),
+        item("¥3,300", 300, 100),
+        item("消費税", 50, 150),
+        item("¥300", 300, 150),
         item("単独の行", 50, 200),
     ]
     assert key_value_pairs(items) == [("合計金額", "¥3,300"), ("消費税", "¥300")]
@@ -74,7 +81,11 @@ def test_estimate_skew_angle():
     for i in range(5):
         x, y, w, h = 50, 100 + i * 50, 200, 20
         dx, dy = w * math.cos(angle), w * math.sin(angle)
-        items.append(OcrItem(text="行", box=((x, y), (x + dx, y + dy),
-                                            (x + dx, y + dy + h), (x, y + h))))
+        items.append(
+            OcrItem(
+                text="行",
+                box=((x, y), (x + dx, y + dy), (x + dx, y + dy + h), (x, y + h)),
+            )
+        )
     assert abs(estimate_skew_angle(items) - 3.0) < 0.1
     assert estimate_skew_angle([]) == 0.0

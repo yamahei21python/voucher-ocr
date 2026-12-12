@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from enum import Enum
-from pathlib import Path
 from typing import Any
+
 
 @dataclass
 class EnsembleResult:
@@ -22,5 +21,3 @@ class EnsembleResult:
             "numbers_primary": self.numbers_primary,
             "numbers_secondary": self.numbers_secondary,
         }
-
-

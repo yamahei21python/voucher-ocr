@@ -10,6 +10,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import logging
 import re
 import shutil
 from pathlib import Path
@@ -19,11 +20,48 @@ from ..config import Settings
 from ..domain import FieldSpec, Template, VendorEntry
 from ..routing import DEFAULT_REGISTRY
 
-_UNSAFE_CHARS = re.compile(r'[\\/:*?"<>|]')
+logger = logging.getLogger(__name__)
+
+_UNSAFE_CHARS = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
+# Windows の予約デバイス名（拡張子付きも含めフォルダ名に使えない）
+_WINDOWS_RESERVED = {
+    "CON",
+    "PRN",
+    "AUX",
+    "NUL",
+    *(f"COM{i}" for i in range(1, 10)),
+    *(f"LPT{i}" for i in range(1, 10)),
+}
 
 
 def sanitize_folder_name(vendor: str) -> str:
-    return _UNSAFE_CHARS.sub("_", vendor)
+    """会社名を安全なフォルダ名にする。
+
+    パス区切り・制御文字を除去し、``..`` や末尾ドット/空白、
+    Windows予約名によるパストラバーサル・作成失敗を防ぐ。
+    空になる名前はエラーにする（無言で別フォルダに寄せない）。
+    """
+    name = _UNSAFE_CHARS.sub("_", vendor).strip().strip(".").strip()
+    if not name:
+        raise ValueError(f"会社名からフォルダ名を作れません: {vendor!r}")
+    if name.split(".")[0].upper() in _WINDOWS_RESERVED:
+        name = "_" + name
+    return name
+
+
+def _csv_safe(value: object) -> object:
+    """CSV数式注入対策: 先頭が = + - @ の文字列は引用符で無害化する。"""
+    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + value
+    return value
+
+
+def _write_text_atomic(path: Path, text: str) -> None:
+    """一時ファイル経由で書き、途中死で正本JSONを壊さない。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    tmp.replace(path)
 
 
 def file_hash(path: Path) -> str:
@@ -56,14 +94,13 @@ class CompanyStore:
 
     def save_registry(self, registry: list[VendorEntry]) -> None:
         path = self.settings.registry_path
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(
+        _write_text_atomic(
+            path,
             json.dumps(
                 [entry.to_dict() for entry in registry],
                 ensure_ascii=False,
                 indent=2,
             ),
-            encoding="utf-8",
         )
 
     def learn_alias(self, guessed: str, corrected: str) -> bool:
@@ -108,18 +145,15 @@ class CompanyStore:
     def load_template(self, vendor: str) -> Template:
         path = self.company_dir(vendor) / "template.json"
         if path.exists():
-            return Template.from_dict(
-                json.loads(path.read_text(encoding="utf-8"))
-            )
+            return Template.from_dict(json.loads(path.read_text(encoding="utf-8")))
         return Template(vendor=vendor)
 
     def save_template(self, vendor: str, template: Template) -> Path:
         folder = self.company_dir(vendor)
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / "template.json"
-        path.write_text(
-            json.dumps(template.to_dict(), ensure_ascii=False, indent=2),
-            encoding="utf-8",
+        _write_text_atomic(
+            path, json.dumps(template.to_dict(), ensure_ascii=False, indent=2)
         )
         return path
 
@@ -139,7 +173,7 @@ class CompanyStore:
         """
         folder = self.ensure_company(vendor)
         (folder / "crops").mkdir(exist_ok=True)
-        crop_name: str | None = f"{field_name}.png"
+        crop_name = f"{sanitize_folder_name(field_name)}.png"
         try:
             from PIL import Image
 
@@ -154,13 +188,15 @@ class CompanyStore:
                     )
                 )
                 crop.save(folder / "crops" / crop_name)
-        except Exception:
-            crop_name = None
+        except (OSError, ValueError) as exc:
+            logger.warning("見本切り抜きを保存できませんでした: %s", exc)
+            crop_name = ""
 
         template = self.load_template(vendor)
         template.fields = [s for s in template.fields if s.name != field_name]
         template.fields.append(
-            FieldSpec(name=field_name,
+            FieldSpec(
+                name=field_name,
                 region=region,
                 page=page,
                 sample_crop=crop_name,
@@ -179,7 +215,8 @@ class CompanyStore:
         for json_path in results.glob("*.json"):
             try:
                 data = json.loads(json_path.read_text(encoding="utf-8"))
-            except Exception:
+            except (OSError, ValueError) as exc:
+                logger.warning("結果JSONを読めませんでした %s: %s", json_path, exc)
                 continue
             if data.get("sha256") == digest:
                 return json_path.name
@@ -195,10 +232,8 @@ class CompanyStore:
 
     def save_result(self, vendor: str, stem: str, result: dict[str, Any]) -> Path:
         folder = self.ensure_company(vendor)
-        path = folder / "results" / f"{stem}.json"
-        path.write_text(
-            json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
+        path = folder / "results" / f"{sanitize_folder_name(stem)}.json"
+        _write_text_atomic(path, json.dumps(result, ensure_ascii=False, indent=2))
         return path
 
     def append_ledger(
@@ -216,17 +251,24 @@ class CompanyStore:
             writer = csv.writer(f)
             if is_new:
                 writer.writerow(
-                    ["取引日", "取引先名", "合計金額", "消費税額",
-                     "登録番号", "ファイル", "要確認"]
+                    [
+                        "取引日",
+                        "取引先名",
+                        "合計金額",
+                        "消費税額",
+                        "登録番号",
+                        "ファイル",
+                        "要確認",
+                    ]
                 )
             writer.writerow(
                 [
-                    fields.get("取引日", ""),
-                    vendor,
+                    _csv_safe(fields.get("取引日", "")),
+                    _csv_safe(vendor),
                     fields.get("合計金額", ""),
                     fields.get("消費税額", ""),
-                    fields.get("登録番号", ""),
-                    filename,
+                    _csv_safe(fields.get("登録番号", "")),
+                    _csv_safe(filename),
                     "要確認" if needs_review else "",
                 ]
             )

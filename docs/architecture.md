@@ -25,7 +25,8 @@ PDF/画像をドラッグ&ドロップ
 | accounting | マニュアル仕分けルール、検算、仕訳案、経理ソフト向け出力 | ルール追加、`register_exporter` |
 | storage | 会社フォルダ、登録簿、台帳、レコード保存とSQLite検索 | 検索条件の追加 |
 | pipeline | 処理の流れ。GUI/CLIはここだけを呼ぶ | 手順の組み替え |
-| gui / cli | 入口 | 画面・コマンドの追加 |
+| gui | メイン画面（widgets/state/controller/app）と枠登録エディタ（editor/window・layers・geometry）。tkinter依存はここに閉じる | 部品追加は widgets、組み立ては app |
+| cli | コマンドライン入口。commands/ に1ファイル1コマンドの登録制 | ファイル追加＋`@command` 登録のみ |
 
 依存は一方向（gui/cli → pipeline → 各層 → domain/config）。
 特に extraction 層は reading 層を import しない（確定抽出が
@@ -71,3 +72,16 @@ companies/
   index.db          検索用SQLite索引（再構築可能）
 registry.json       会社判定の登録簿（別名含む）
 ```
+
+## 開発チェック
+
+```bash
+pip install -e ".[dev]"
+ruff check src tests
+ruff format --check src tests
+mypy
+python -m pytest tests -q
+```
+
+CI（`.github/workflows/ci.yml`）で Windows / Ubuntu ×
+Python 3.10〜3.12 の同じチェックを回す。

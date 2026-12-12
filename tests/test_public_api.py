@@ -2,7 +2,7 @@
 
 import voucher_ocr
 from conftest import make_item
-from voucher_ocr import Settings, VoucherPipeline, VoucherOcrError
+from voucher_ocr import Settings, VoucherOcrError, VoucherPipeline
 from voucher_ocr.domain import FieldSpec, Page, Template
 from voucher_ocr.extraction import extract_template_fields
 
@@ -23,8 +23,7 @@ def test_layout_estimate_does_not_limit_region_extraction():
     # 推定が外れた想定: 合計金額をヘッダー、会社名を表セルと誤判定
     from dataclasses import replace
 
-    items = [replace(items[0], layout="ヘッダー"),
-             replace(items[1], layout="表セル")]
+    items = [replace(items[0], layout="ヘッダー"), replace(items[1], layout="表セル")]
     page = Page(index=0, items=items, size=(640, 860))
     template = Template(
         vendor="文具堂",

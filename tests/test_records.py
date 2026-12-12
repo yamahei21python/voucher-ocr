@@ -1,32 +1,30 @@
 """伝票レコードと検索インデックスのテスト。"""
 
 import json
-from pathlib import Path
 
 from conftest import FakeEngine
-
 from voucher_ocr.config import Settings
-from voucher_ocr.reading.engines.ensemble import EnsembleChecker
 from voucher_ocr.pipeline import VoucherPipeline
+from voucher_ocr.reading.engines.ensemble import EnsembleChecker
 from voucher_ocr.storage.records import RecordIndex, VoucherRecord
 
 
 def make_record(**kwargs) -> VoucherRecord:
-    defaults = dict(
-        record_id="abc",
-        date="2026-11-04",
-        vendor="関西電力",
-        total_amount=3300,
-        tax_amount=300,
-        tax_category="課税仕入10%",
-        debit_account="水道光熱費",
-        credit_account="未払金",
-        summary="関西電力 電気料金",
-        evidence_file="companies/関西電力/inbox/a.pdf",
-        raw_text="関西電力 請求書 電気料金 合計金額 ¥3,300",
-        ensemble_verdict="agree",
-        processed_at="2026-12-12T13:00:00+09:00",
-    )
+    defaults = {
+        "record_id": "abc",
+        "date": "2026-11-04",
+        "vendor": "関西電力",
+        "total_amount": 3300,
+        "tax_amount": 300,
+        "tax_category": "課税仕入10%",
+        "debit_account": "水道光熱費",
+        "credit_account": "未払金",
+        "summary": "関西電力 電気料金",
+        "evidence_file": "companies/関西電力/inbox/a.pdf",
+        "raw_text": "関西電力 請求書 電気料金 合計金額 ¥3,300",
+        "ensemble_verdict": "agree",
+        "processed_at": "2026-12-12T13:00:00+09:00",
+    }
     defaults.update(kwargs)
     return VoucherRecord(**defaults)
 

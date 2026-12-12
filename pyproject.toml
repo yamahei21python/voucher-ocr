@@ -1,17 +1,34 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "voucher-ocr"
-version = "0.3.0"
+version = "0.4.0"
 description = "伝票OCRツール: 会社判定ルーティング + テンプレート抽出 + 検算（ローカル完結）"
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "MIT" }
+license = "MIT"
+keywords = ["ocr", "invoice", "receipt", "accounting", "japanese"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Environment :: Win32 (MS Windows)",
+    "Intended Audience :: Financial and Insurance Industry",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Office/Business :: Financial :: Accounting",
+]
+
 # コア（判定・抽出・検算・保存）は標準ライブラリのみで動く。
 # OCR実機やPDF処理は任意依存として分離し、テストや組み込みを軽くする。
 dependencies = []
+
+[project.urls]
+Repository = "https://github.com/yamahei21python/voucher-ocr"
 
 [project.optional-dependencies]
 ocr = [
@@ -26,6 +43,8 @@ gui = [
     "tkinterdnd2",
 ]
 dev = [
+    "ruff",
+    "mypy",
     "pytest",
 ]
 
@@ -38,3 +57,48 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 88
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle errors
+    "F",    # pyflakes
+    "I",    # import sorting
+    "UP",   # pyupgrade
+    "B",    # bugbear
+    "C4",   # comprehensions
+    "SIM",  # simplify
+    "RUF",  # ruff specific
+    "BLE",  # blind except（握り潰し防止。意図的な箇所は理由付きで個別許可）
+    "S110", # try-except-pass
+    "S112", # try-except-continue
+]
+ignore = [
+    "E501",   # 行長は整形の目安とし、長い日本語文字列で落とさない
+    "RUF001", # 日本語の句読点・全角記号を誤検知するため
+    "RUF002",
+    "RUF003",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# CLI/GUIは画面・標準出力への表示が仕事なので print を許可する
+"src/voucher_ocr/cli/**" = ["T20"]
+"tests/**" = ["S101"]
+
+[tool.mypy]
+python_version = "3.10"
+mypy_path = "src"
+files = "src"
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+warn_return_any = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+no_implicit_optional = true
+strict_optional = true
+# 任意依存（OCR/PDF/GUI部品）は未導入環境でも型チェックを通す
+ignore_missing_imports = true

@@ -20,8 +20,14 @@ from .accounting import (
 )
 from .config import Settings
 from .domain import (
-    Document, FieldSpec, OcrItem, Page, PageRole, RegionKind,
-    RoutingEvidence, Template,
+    Document,
+    FieldSpec,
+    OcrItem,
+    Page,
+    PageRole,
+    RegionKind,
+    RoutingEvidence,
+    Template,
 )
 from .errors import (
     ConfigurationError,
@@ -41,49 +47,49 @@ from .pipeline import ProcessResult, VoucherPipeline
 from .routing import VendorRouter, guess_vendor_name
 from .storage import CompanyStore, RecordIndex, VoucherRecord
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 __all__ = [
-    # 入口
-    "Settings",
-    "VoucherPipeline",
-    "ProcessResult",
-    # ドメイン型
-    "Document",
-    "Page",
-    "PageRole",
-    "OcrItem",
-    "FieldSpec",
-    "Template",
-    "RegionKind",
-    "RoutingEvidence",
-    # 会社判定
-    "VendorRouter",
-    "guess_vendor_name",
-    # テンプレート提案
-    "TemplateProposer",
-    "TemplateProposal",
-    "RuleBasedProposer",
-    "LlmTemplateProposer",
-    "LlmRequest",
-    "approve_proposal",
     # 仕分け・仕訳・出力
     "AccountRule",
-    "decide_account",
-    "validate_fields",
-    "JournalBuilder",
-    "JournalEntry",
-    "GenericCsvExporter",
-    "register_exporter",
-    "get_exporter",
     # 保存・検索
     "CompanyStore",
+    "ConfigurationError",
+    # ドメイン型
+    "Document",
+    "DocumentError",
+    "FieldSpec",
+    "GenericCsvExporter",
+    "JournalBuilder",
+    "JournalEntry",
+    "LlmRequest",
+    "LlmTemplateProposer",
+    "OcrItem",
+    "Page",
+    "PageRole",
+    "ProcessResult",
     "RecordIndex",
-    "VoucherRecord",
+    "RegionKind",
+    "RoutingEvidence",
+    "RuleBasedProposer",
+    # 入口
+    "Settings",
+    "StorageError",
+    "Template",
+    "TemplateProposal",
+    # テンプレート提案
+    "TemplateProposer",
+    # 会社判定
+    "VendorRouter",
     # 例外
     "VoucherOcrError",
-    "ConfigurationError",
-    "DocumentError",
-    "StorageError",
+    "VoucherPipeline",
+    "VoucherRecord",
     "__version__",
+    "approve_proposal",
+    "decide_account",
+    "get_exporter",
+    "guess_vendor_name",
+    "register_exporter",
+    "validate_fields",
 ]

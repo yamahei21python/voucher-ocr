@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from typing import Any
 
-
 # 既定の必須項目（テンプレートで required_fields を指定しない場合）
 DEFAULT_REQUIRED_FIELDS = ["合計金額", "取引日"]
 
@@ -34,8 +33,7 @@ def validate_fields(
     if total and tax:
         # 税込合計に対する税額が、いずれかの税率と整合するか
         ok = any(
-            abs(total - round((total - tax) * (1 + rate))) <= 2
-            for rate in tax_rates
+            abs(total - round((total - tax) * (1 + rate))) <= 2 for rate in tax_rates
         )
         if not ok:
             reasons.append(f"税額検算が合わない（合計 {total} / 税額 {tax}）")

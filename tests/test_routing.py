@@ -1,5 +1,10 @@
 from voucher_ocr.domain import VendorEntry
-from voucher_ocr.routing import DEFAULT_REGISTRY, VendorRouter, guess_vendor_name, normalize
+from voucher_ocr.routing import (
+    DEFAULT_REGISTRY,
+    VendorRouter,
+    guess_vendor_name,
+    normalize,
+)
 
 
 def make_router() -> VendorRouter:
@@ -40,9 +45,7 @@ def test_keyword_boosts_score():
 
 def test_registration_number_match():
     registry = [
-        VendorEntry(
-            id="a", name="甲社", registration_number="T1234567890123"
-        ),
+        VendorEntry(id="a", name="甲社", registration_number="T1234567890123"),
         VendorEntry(id="b", name="乙社"),
     ]
     result = VendorRouter(registry).route("請求書 T1234567890123 合計 ¥1,100")

@@ -83,9 +83,9 @@ def test_append_ledger(tmp_path):
     fields = {"取引日": "2026-11-04", "合計金額": 3300, "消費税額": 300}
     store.append_ledger("文具堂", fields, "a.pdf", False)
     store.append_ledger("文具堂", fields, "b.pdf", True)
-    lines = store.settings.ledger_path.read_text(
-        encoding="utf-8-sig"
-    ).strip().splitlines()
+    lines = (
+        store.settings.ledger_path.read_text(encoding="utf-8-sig").strip().splitlines()
+    )
     assert lines[0].startswith("取引日,取引先名")
     assert len(lines) == 3
     assert "要確認" in lines[2]

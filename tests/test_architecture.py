@@ -13,14 +13,22 @@ import ast
 from pathlib import Path
 
 import pytest
-from conftest import make_item
 
+from conftest import make_item
 from voucher_ocr.config import Settings
 from voucher_ocr.domain import (
-    FieldSpec, Page, PageRole, RegionKind, Template, VendorEntry,
+    FieldSpec,
+    Page,
+    PageRole,
+    RegionKind,
+    Template,
+    VendorEntry,
 )
 from voucher_ocr.domain.selection import (
-    PageSelector, Purpose, item_visible, select_pages,
+    PageSelector,
+    Purpose,
+    item_visible,
+    select_pages,
 )
 from voucher_ocr.extraction.fields import FieldSource, extract_fields, merge_fields
 from voucher_ocr.extraction.primitives import discover_key_values, value_near_label
@@ -44,8 +52,10 @@ def test_extraction_does_not_import_reading():
 
 def test_label_primitive_shared_by_discovery_and_extraction():
     items = [
-        make_item("合計金額", 50, 100), make_item("¥3,300", 300, 100),
-        make_item("消費税", 50, 150), make_item("¥300", 300, 150),
+        make_item("合計金額", 50, 100),
+        make_item("¥3,300", 300, 100),
+        make_item("消費税", 50, 150),
+        make_item("¥300", 300, 150),
     ]
     # 確定抽出の原始操作
     found = value_near_label(items, "合計金額")
@@ -53,7 +63,8 @@ def test_label_primitive_shared_by_discovery_and_extraction():
     # 提案材料の発見も同じ原始操作
     pairs = discover_key_values(items)
     assert [(p.label, p.value_text) for p in pairs] == [
-        ("合計金額", "¥3,300"), ("消費税", "¥300"),
+        ("合計金額", "¥3,300"),
+        ("消費税", "¥300"),
     ]
 
 
@@ -69,7 +80,9 @@ def test_merge_precedence_and_sources():
 
 def test_extract_fields_template_wins_over_generic():
     page = Page(
-        index=0, size=SIZE, role=PageRole.RECEIPT,
+        index=0,
+        size=SIZE,
+        role=PageRole.RECEIPT,
         items=[make_item("合計金額", 60, 450), make_item("¥3,300", 440, 450)],
     )
     template = Template(
@@ -90,11 +103,13 @@ def test_selection_purposes():
     assert select_pages(pages, any_sel, Purpose.PROPOSAL) == [body]
     assert select_pages(pages, any_sel, Purpose.ROUTING) == pages
     # 明示指定なら表紙も見る
-    assert select_pages(pages, PageSelector.parse("表紙"),
-                        Purpose.EXTRACTION) == [cover]
+    assert select_pages(pages, PageSelector.parse("表紙"), Purpose.EXTRACTION) == [
+        cover
+    ]
     # ヘッダー推定で外れるのは提案材料だけ。確定抽出では常に見える
     header_item = make_item("ページ1", 500, 5)
     from dataclasses import replace
+
     header_item = replace(header_item, layout=RegionKind.HEADER)
     assert item_visible(header_item, Purpose.EXTRACTION) is True
     assert item_visible(header_item, Purpose.PROPOSAL) is False
@@ -121,8 +136,7 @@ def test_field_label_cannot_be_routing_keyword():
 
 
 def test_canonical_text_single_source():
-    page = Page(index=0, items=[make_item("一行目", 0, 0),
-                                make_item("二行目", 0, 50)])
+    page = Page(index=0, items=[make_item("一行目", 0, 0), make_item("二行目", 0, 50)])
     assert page.canonical_text == "一行目\n二行目"
     assert page.text == page.canonical_text
 
@@ -133,15 +147,20 @@ def test_deskew_canonical_image(tmp_path):
 
     image_path = tmp_path / "skewed.png"
     Image.new("RGB", SIZE, "white").save(image_path)
-    skewed = [
-        make_item("行", 50, 100 + i * 50, 200, 20) for i in range(4)
-    ]
+    skewed = [make_item("行", 50, 100 + i * 50, 200, 20) for i in range(4)]
     # 上辺を傾ける
     from dataclasses import replace
+
     skewed = [
-        replace(item, box=((item.box[0][0], item.box[0][1]),
-                           (item.box[1][0], item.box[1][1] + 14),
-                           item.box[2], item.box[3]))
+        replace(
+            item,
+            box=(
+                (item.box[0][0], item.box[0][1]),
+                (item.box[1][0], item.box[1][1] + 14),
+                item.box[2],
+                item.box[3],
+            ),
+        )
         for item in skewed
     ]
     straight = [make_item("行", 50, 100 + i * 50, 200, 20) for i in range(4)]

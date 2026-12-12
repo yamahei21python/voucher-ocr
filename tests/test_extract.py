@@ -1,5 +1,11 @@
 from conftest import make_item
-
+from voucher_ocr.domain import (
+    FieldSpec,
+    Page,
+    PageRole,
+    Template,
+    TemplateOptions,
+)
 from voucher_ocr.extraction import (
     extract_generic_fields,
     extract_template_fields,
@@ -8,9 +14,6 @@ from voucher_ocr.extraction import (
     register_extractor,
 )
 from voucher_ocr.reading import classify_page
-from voucher_ocr.domain import (
-    FieldSpec, Page, PageRole, Template, TemplateOptions,
-)
 
 SIZE = (640, 860)
 

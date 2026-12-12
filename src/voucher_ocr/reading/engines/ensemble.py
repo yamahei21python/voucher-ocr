@@ -7,11 +7,14 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from pathlib import Path
 
 from ...domain import EnsembleResult
 from .base import OcrEngine
+
+logger = logging.getLogger(__name__)
 
 
 def extract_numbers(text: str) -> list[int]:
@@ -21,20 +24,26 @@ def extract_numbers(text: str) -> list[int]:
 
 
 class EnsembleChecker:
-    def __init__(
-        self, primary: OcrEngine, secondary: OcrEngine | None = None
-    ) -> None:
+    def __init__(self, primary: OcrEngine, secondary: OcrEngine | None = None) -> None:
         self.primary = primary
         self.secondary = secondary
 
-    def check(self, image_path: Path) -> EnsembleResult:
-        text_primary = self.primary.recognize_text(image_path)
+    def check(
+        self, image_path: Path, primary_text: str | None = None
+    ) -> EnsembleResult:
+        """照合する。主エンジンの読み取り済みテキストがあれば再OCRしない。"""
+        text_primary = (
+            primary_text
+            if primary_text is not None
+            else self.primary.recognize_text(image_path)
+        )
         if self.secondary is None:
             return EnsembleResult(verdict="single")
 
         try:
             text_secondary = self.secondary.recognize_text(image_path)
-        except Exception:
+        except Exception as exc:  # noqa: BLE001 副エンジン任意依存のため単独判定に落とす
+            logger.warning("副エンジン照合を省略: %s", exc)
             return EnsembleResult(verdict="single")
 
         numbers_primary = extract_numbers(text_primary)

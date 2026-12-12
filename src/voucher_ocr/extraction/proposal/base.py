@@ -70,8 +70,7 @@ class TemplateProposer(Protocol):
 
     name: str
 
-    def propose(self, pages: list[Page], vendor: str) -> TemplateProposal:
-        ...
+    def propose(self, pages: list[Page], vendor: str) -> TemplateProposal: ...
 
 
 def approve_proposal(

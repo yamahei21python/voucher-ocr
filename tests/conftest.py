@@ -28,14 +28,18 @@ class FakeEngine:
     name = "fake"
 
     def __init__(self, items: list[OcrItem] | None = None) -> None:
-        self.items = items if items is not None else [
-            make_item("文具堂", 250, 40, 120, 40),
-            make_item("領収書", 250, 110, 140, 40),
-            make_item("2026年11月4日", 60, 230, 200, 30),
-            make_item("コピー用紙A4 5冊", 60, 310, 240, 30),
-            make_item("¥3,300", 440, 450, 140, 50),
-            make_item("(内消費税 ¥300)", 60, 530, 200, 30),
-        ]
+        self.items = (
+            items
+            if items is not None
+            else [
+                make_item("文具堂", 250, 40, 120, 40),
+                make_item("領収書", 250, 110, 140, 40),
+                make_item("2026年11月4日", 60, 230, 200, 30),
+                make_item("コピー用紙A4 5冊", 60, 310, 240, 30),
+                make_item("¥3,300", 440, 450, 140, 50),
+                make_item("(内消費税 ¥300)", 60, 530, 200, 30),
+            ]
+        )
 
     def recognize(self, image_path: Path) -> list[OcrItem]:
         return list(self.items)

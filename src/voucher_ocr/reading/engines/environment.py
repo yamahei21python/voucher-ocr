@@ -45,9 +45,11 @@ class Environment:
 
 def _run(cmd: list[str], timeout: int = 20) -> str:
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        result = subprocess.run(
+            cmd, capture_output=True, text=True, timeout=timeout, check=False
+        )
         return result.stdout or ""
-    except Exception:
+    except (OSError, subprocess.SubprocessError):
         return ""
 
 
@@ -82,9 +84,7 @@ def detect_gpus() -> list[str]:
                 if re.search(r"VGA|3D controller|Display controller", line)
             ]
         if shutil.which("nvidia-smi"):
-            out = _run(
-                ["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"]
-            )
+            out = _run(["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"])
             names += [line.strip() for line in out.splitlines() if line.strip()]
     elif system == "Darwin":
         out = _run(["system_profiler", "SPDisplaysDataType"])
@@ -134,7 +134,7 @@ def detect_environment() -> Environment:
         import onnxruntime as ort
 
         providers = list(ort.get_available_providers())
-    except Exception:
+    except Exception:  # noqa: BLE001 任意依存の初期化失敗はCPU経路に落とす
         providers = []
     return Environment(
         os_name=platform.system(),

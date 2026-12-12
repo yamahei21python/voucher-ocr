@@ -1,0 +1,18 @@
+{
+  "vendor": "サンプル商事",
+  "schema_version": 1,
+  "total_label": "合計金額",
+  "tax_label": "消費税",
+  "date_label": "発行日",
+  "fields": [
+    {"name": "合計金額", "parser": "label", "label": "合計金額", "direction": "right"},
+    {"name": "消費税額", "parser": "label", "label": "内消費税", "direction": "right"},
+    {"name": "取引日", "parser": "label", "label": "発行日", "direction": "right"}
+  ],
+  "accounting": {
+    "debit_account": "消耗品費",
+    "credit_account": "未払金",
+    "tax_category": "課税仕入10%",
+    "summary_template": "{vendor} 事務用品"
+  }
+}

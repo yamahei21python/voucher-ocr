@@ -7,13 +7,13 @@
 
 from __future__ import annotations
 
+import contextlib
 import re
 from datetime import datetime
 from typing import Any
 
 from ..domain.template import Template
 from .values import preprocess_text
-
 
 
 def extract_generic_fields(text: str, template: Template) -> dict[str, Any]:
@@ -32,36 +32,29 @@ def extract_generic_fields(text: str, template: Template) -> dict[str, Any]:
             pattern = pattern.replace(re.escape(token), group)
         match = re.search(pattern, text)
         if match:
-            try:
-                fields["取引日"] = datetime.strptime(
-                    match.group(0), fmt
-                ).strftime("%Y-%m-%d")
-            except ValueError:
-                pass
+            with contextlib.suppress(ValueError):
+                fields["取引日"] = datetime.strptime(match.group(0), fmt).strftime(
+                    "%Y-%m-%d"
+                )
             break
 
     match = re.search(r"(\d{4})[/年](\d{1,2})[/月](\d{1,2})", text)
     if match and "取引日" not in fields:
-        fields["取引日"] = "%s-%02d-%02d" % (
-            match.group(1),
-            int(match.group(2)),
-            int(match.group(3)),
+        fields["取引日"] = (
+            f"{match.group(1)}-{int(match.group(2)):02d}-{int(match.group(3)):02d}"
         )
 
     for key, label in [
         ("合計金額", template.total_label),
         ("消費税額", template.tax_label),
     ]:
-        match = re.search(
-            re.escape(label) + r"[^0-9¥\\]{0,10}[¥\\]?\s*([\d,]+)", text
-        )
+        match = re.search(re.escape(label) + r"[^0-9¥\\]{0,10}[¥\\]?\s*([\d,]+)", text)
         if match:
             fields[key] = int(match.group(1).replace(",", ""))
 
     if "合計金額" not in fields:
         amounts = [
-            int(a.replace(",", ""))
-            for a in re.findall(r"[¥\\]\s*([\d,]+)", text)
+            int(a.replace(",", "")) for a in re.findall(r"[¥\\]\s*([\d,]+)", text)
         ]
         if amounts:
             fields["合計金額"] = max(amounts)

@@ -20,10 +20,10 @@ from .document import OcrItem, Page, PageRole, RegionKind
 class Purpose(str, Enum):
     """ページ・項目を選ぶ目的。除外の効き方が目的で決まる。"""
 
-    EXTRACTION = "抽出"      # テンプレートによる確定抽出（正本）
-    PROPOSAL = "提案"        # テンプレート案の材料集め（推定）
-    ROUTING = "会社判定"     # 会社判定の材料
-    DISPLAY = "表示"         # 人間への表示
+    EXTRACTION = "抽出"  # テンプレートによる確定抽出（正本）
+    PROPOSAL = "提案"  # テンプレート案の材料集め（推定）
+    ROUTING = "会社判定"  # 会社判定の材料
+    DISPLAY = "表示"  # 人間への表示
 
 
 @dataclass(frozen=True)
@@ -34,7 +34,7 @@ class PageSelector:
     role: PageRole | None = None
 
     @classmethod
-    def parse(cls, value: str | None) -> "PageSelector":
+    def parse(cls, value: str | None) -> PageSelector:
         if not value or value == "any":
             return cls("any")
         if value in ("first", "last"):

@@ -86,8 +86,9 @@ def table_grid(items: list[OcrItem]) -> list[list[str]]:
     for row in rows:
         cells = [""] * len(columns)
         for item in row:
-            col = min(range(len(columns)),
-                      key=lambda c: abs(columns[c] - item.center[0]))
+            col = min(
+                range(len(columns)), key=lambda c: abs(columns[c] - item.center[0])
+            )
             cells[col] = (cells[col] + " " + item.text).strip()
         grid.append(cells)
     return grid
@@ -101,8 +102,9 @@ def _in_table(item: OcrItem, rows: list[list[OcrItem]]) -> bool:
     return any(item in row for row in wide_rows)
 
 
-def estimate_layout(items: list[OcrItem],
-                    page_size: PageSize = (0, 0)) -> list[OcrItem]:
+def estimate_layout(
+    items: list[OcrItem], page_size: PageSize = (0, 0)
+) -> list[OcrItem]:
     """各項目に領域種別（layout）を付けて返す。
 
     判定材料は文字の高さ（見出しは本文より大きい）、ページ内の
@@ -140,9 +142,7 @@ def estimate_layout(items: list[OcrItem],
 def _largest_gap(items: list[OcrItem], axis: int) -> tuple[float, float] | None:
     """指定軸（0=横方向の空白で縦に割る / 1=縦方向の空白で横に割る）の
     最大の空白区間 (開始, 終了) を返す。空白が無ければ None。"""
-    spans = sorted(
-        (i.bbox[axis], i.bbox[axis + 2]) for i in items if i.box
-    )
+    spans = sorted((i.bbox[axis], i.bbox[axis + 2]) for i in items if i.box)
     if len(spans) < 2:
         return None
     best: tuple[float, float] | None = None
@@ -167,9 +167,7 @@ def reading_order(items: list[OcrItem]) -> list[OcrItem]:
     unboxed = [i for i in items if not i.box]
     if len(boxed) <= 1:
         return list(items)
-    vertical_majority = (
-        sum(1 for i in boxed if is_vertical(i)) > len(boxed) / 2
-    )
+    vertical_majority = sum(1 for i in boxed if is_vertical(i)) > len(boxed) / 2
     return _xy_cut(boxed, vertical_majority) + unboxed
 
 

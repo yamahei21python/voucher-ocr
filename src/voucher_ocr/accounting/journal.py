@@ -87,16 +87,12 @@ class JournalBuilder:
         )
 
     @staticmethod
-    def _build_summary(
-        vendor: str, fields: dict[str, Any], template: Template
-    ) -> str:
+    def _build_summary(vendor: str, fields: dict[str, Any], template: Template) -> str:
         if template.summary_template:
             values = {"vendor": vendor, **{k: str(v) for k, v in fields.items()}}
             try:
-                return template.summary_template.format_map(
-                    _SafeFormatDict(values)
-                )
-            except Exception:
+                return template.summary_template.format_map(_SafeFormatDict(values))
+            except (KeyError, IndexError, ValueError):
                 return template.summary_template
         item = fields.get("品目")
         return f"{vendor} {item}" if item else vendor

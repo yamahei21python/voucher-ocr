@@ -15,11 +15,28 @@ from dataclasses import dataclass, field
 from typing import Any
 
 # どの伝票にも出る項目ラベル。判定材料にはならない。
-FIELD_LABELS = frozenset({
-    "合計金額", "合計", "消費税", "消費税額", "内消費税", "請求金額",
-    "ご請求金額", "お支払金額", "発行日", "請求日", "取引日", "日付",
-    "登録番号", "請求書", "領収書", "明細", "内訳", "小計",
-})
+FIELD_LABELS = frozenset(
+    {
+        "合計金額",
+        "合計",
+        "消費税",
+        "消費税額",
+        "内消費税",
+        "請求金額",
+        "ご請求金額",
+        "お支払金額",
+        "発行日",
+        "請求日",
+        "取引日",
+        "日付",
+        "登録番号",
+        "請求書",
+        "領収書",
+        "明細",
+        "内訳",
+        "小計",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -30,7 +47,7 @@ class RoutingEvidence:
     registration_numbers: tuple[str, ...] = ()
 
     @classmethod
-    def from_text(cls, canonical_text: str) -> "RoutingEvidence":
+    def from_text(cls, canonical_text: str) -> RoutingEvidence:
         numbers = tuple(re.findall(r"T\d{13}", canonical_text))
         return cls(text=canonical_text, registration_numbers=numbers)
 
@@ -70,15 +87,13 @@ class VendorEntry:
         return data
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "VendorEntry":
+    def from_dict(cls, data: dict[str, Any]) -> VendorEntry:
         return cls(
             id=data["id"],
             name=data["name"],
             aliases=list(data.get("aliases", [])),
             routing_keywords=list(data.get("routing_keywords", [])),
-            exclude_routing_keywords=list(
-                data.get("exclude_routing_keywords", [])
-            ),
+            exclude_routing_keywords=list(data.get("exclude_routing_keywords", [])),
             registration_number=data.get("registration_number"),
             priority=int(data.get("priority", 0)),
         )
@@ -113,8 +128,12 @@ class RouteResult:
             "score": self.score,
             "reasons": self.reasons,
             "candidates": [
-                {"vendor_id": c.vendor_id, "vendor_name": c.vendor_name,
-                 "score": c.score, "reasons": c.reasons}
+                {
+                    "vendor_id": c.vendor_id,
+                    "vendor_name": c.vendor_name,
+                    "score": c.score,
+                    "reasons": c.reasons,
+                }
                 for c in self.candidates
             ],
             "fallback": self.fallback,

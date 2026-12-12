@@ -13,7 +13,10 @@ import unicodedata
 from difflib import SequenceMatcher
 
 from .domain.vendor import (
-    RouteCandidate, RouteResult, RoutingEvidence, VendorEntry,
+    RouteCandidate,
+    RouteResult,
+    RoutingEvidence,
+    VendorEntry,
 )
 
 # 初期登録簿。運用の中で会社が増えたら登録簿ファイル側に追記される。

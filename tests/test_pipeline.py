@@ -4,12 +4,11 @@ import json
 from pathlib import Path
 
 from conftest import FakeEngine
-
 from voucher_ocr.config import Settings
-from voucher_ocr.reading.engines.ensemble import EnsembleChecker
 from voucher_ocr.domain import FieldSpec, Template
 from voucher_ocr.gui.editor import region_from_drag
 from voucher_ocr.pipeline import VoucherPipeline
+from voucher_ocr.reading.engines.ensemble import EnsembleChecker
 
 
 def make_pipeline(tmp_path: Path) -> VoucherPipeline:
@@ -91,10 +90,7 @@ def test_process_template_region_priority(tmp_path):
         "文具堂",
         Template(
             vendor="文具堂",
-            fields=[
-                FieldSpec(name="合計金額", region=[0.64, 0.51, 0.95, 0.62]
-                )
-            ],
+            fields=[FieldSpec(name="合計金額", region=[0.64, 0.51, 0.95, 0.62])],
         ),
     )
     # ページサイズ取得は実画像でないため (0,0) になり枠抽出は空振りするが、

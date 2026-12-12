@@ -6,3 +6,6 @@ companies/
 templates.json
 .ocr_tune_cache.json
 .ocr_bench_sample.png
+.mypy_cache/
+.ruff_cache/
+registry.json

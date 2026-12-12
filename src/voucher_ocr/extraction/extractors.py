@@ -24,45 +24,53 @@ from .values import (
 )
 
 __all__ = [
-    "Extractor", "LabelExtractor", "RegionExtractor", "RegexExtractor",
-    "StaticExtractor", "LinesExtractor", "register_extractor",
-    "get_extractor", "extract_template_fields",
+    "Extractor",
+    "LabelExtractor",
+    "LinesExtractor",
+    "RegexExtractor",
+    "RegionExtractor",
+    "StaticExtractor",
     # 値整形の再公開（既存の呼び出し側向けではなく公開APIとして）
-    "apply_replace", "convert_value", "parse_amount", "preprocess_text",
+    "apply_replace",
+    "convert_value",
+    "extract_template_fields",
+    "get_extractor",
+    "parse_amount",
+    "preprocess_text",
+    "register_extractor",
 ]
 
 
 class Extractor(Protocol):
     """1項目分の抽出方式。値が取れなければ None を返す。"""
 
-    def extract(
-        self, page: Page, spec: FieldSpec, options: TemplateOptions
-    ) -> Any:
-        ...
+    def extract(self, page: Page, spec: FieldSpec, options: TemplateOptions) -> Any: ...
 
 
 class LabelExtractor:
     """ラベル方式: 原始操作 value_near_label でラベルの右/下の値を取る。"""
 
-    def extract(self, page: Page, spec: FieldSpec,
-                options: TemplateOptions) -> str | None:
-        found = value_near_label(page.items, spec.label or spec.name,
-                                 spec.direction)
+    def extract(
+        self, page: Page, spec: FieldSpec, options: TemplateOptions
+    ) -> str | None:
+        found = value_near_label(page.items, spec.label or spec.name, spec.direction)
         return found.value_text if found else None
 
 
 class RegionExtractor:
     """領域方式: 正準ページ画像に対する相対座標の枠の中の文字を取る。"""
 
-    def extract(self, page: Page, spec: FieldSpec,
-                options: TemplateOptions) -> str | None:
+    def extract(
+        self, page: Page, spec: FieldSpec, options: TemplateOptions
+    ) -> str | None:
         if not spec.region:
             return None
         width, height = page.size
         rx0, ry0 = spec.region[0] * width, spec.region[1] * height
         rx1, ry1 = spec.region[2] * width, spec.region[3] * height
         hits = [
-            item for item in page.items
+            item
+            for item in page.items
             if rx0 <= item.center[0] <= rx1 and ry0 <= item.center[1] <= ry1
         ]
         # 項目は読み順確定済み。その順のままつなぐ（並べ替え直さない）。
@@ -72,8 +80,7 @@ class RegionExtractor:
 class RegexExtractor:
     """regex方式: 正準テキストに正規表現を当てる。複数パターンは代替。"""
 
-    def extract(self, page: Page, spec: FieldSpec,
-                options: TemplateOptions) -> Any:
+    def extract(self, page: Page, spec: FieldSpec, options: TemplateOptions) -> Any:
         text = preprocess_text(page.canonical_text, options)
         for pattern in spec.regex:
             values = [
@@ -87,21 +94,23 @@ class RegexExtractor:
         return None
 
     @staticmethod
-    def _aggregate(values: list[str], spec: FieldSpec,
-                   options: TemplateOptions) -> Any:
+    def _aggregate(values: list[str], spec: FieldSpec, options: TemplateOptions) -> Any:
         group = spec.group or "first"
         if group == "last":
             return convert_value(values[-1], spec.type, options)
         if group == "join":
             return convert_value(" ".join(values), spec.type, options)
         if group in ("sum", "min", "max"):
-            numbers = [
-                convert_value(v, spec.type or "float", options) for v in values
-            ]
+            numbers = [convert_value(v, spec.type or "float", options) for v in values]
             numbers = [n for n in numbers if isinstance(n, (int, float))]
             if not numbers:
                 return None
-            result = {"sum": sum, "min": min, "max": max}[group](numbers)
+            if group == "sum":
+                result = sum(numbers)
+            elif group == "min":
+                result = min(numbers)
+            else:
+                result = max(numbers)
             if spec.type == "int" or all(isinstance(n, int) for n in numbers):
                 return int(result)
             return result
@@ -111,16 +120,16 @@ class RegexExtractor:
 class StaticExtractor:
     """static方式: 会社ごとに常に同じ固定値を返す。"""
 
-    def extract(self, page: Page, spec: FieldSpec,
-                options: TemplateOptions) -> Any:
+    def extract(self, page: Page, spec: FieldSpec, options: TemplateOptions) -> Any:
         return convert_value(spec.static_value, spec.type, options)
 
 
 class LinesExtractor:
     """lines方式: 正準テキストから明細行を取る（tables.parse_lines）。"""
 
-    def extract(self, page: Page, spec: FieldSpec,
-                options: TemplateOptions) -> list[dict[str, Any]] | None:
+    def extract(
+        self, page: Page, spec: FieldSpec, options: TemplateOptions
+    ) -> list[dict[str, Any]] | None:
         return parse_lines(page.canonical_text, spec, options)
 
 
@@ -149,8 +158,10 @@ def _coerce(value: Any, spec: FieldSpec, options: TemplateOptions) -> Any:
             value = apply_replace(value, spec.replace)
         if spec.type:
             return convert_value(value, spec.type, options)
-        if "¥" in value or "\\" in value or re.fullmatch(
-            r"[\d,]+\s*円?", value.strip()
+        if (
+            "¥" in value
+            or "\\" in value
+            or re.fullmatch(r"[\d,]+\s*円?", value.strip())
         ):
             amount = parse_amount(value)
             if amount is not None:
@@ -158,9 +169,7 @@ def _coerce(value: Any, spec: FieldSpec, options: TemplateOptions) -> Any:
     return value
 
 
-def extract_template_fields(
-    pages: list[Page], template: Template
-) -> dict[str, Any]:
+def extract_template_fields(pages: list[Page], template: Template) -> dict[str, Any]:
     """テンプレートの各項目を、指定ページから抽出する。
 
     ページ選択（表紙除外を含む）は domain.selection に集約されている。

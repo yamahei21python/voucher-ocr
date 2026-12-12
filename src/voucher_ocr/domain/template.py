@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from enum import Enum
-from pathlib import Path
 from typing import Any
+
 
 @dataclass
 class FieldSpec:
@@ -34,7 +33,7 @@ class FieldSpec:
     sample_crop: str | None = None
     sample_text: str = ""
     # regex / static / lines 方式
-    parser: str | None = None
+    parser: str = ""
     regex: list[str] = field(default_factory=list)
     type: str | None = None
     group: str | None = None
@@ -84,7 +83,7 @@ class FieldSpec:
         return data
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "FieldSpec":
+    def from_dict(cls, data: dict[str, Any]) -> FieldSpec:
         regex = data.get("regex") or []
         if isinstance(regex, str):
             regex = [regex]
@@ -96,7 +95,7 @@ class FieldSpec:
             page=data.get("page", "any"),
             sample_crop=data.get("sample_crop"),
             sample_text=data.get("sample_text", ""),
-            parser=data.get("parser"),
+            parser=data.get("parser") or "",
             regex=list(regex),
             type=data.get("type"),
             group=data.get("group"),
@@ -142,7 +141,7 @@ class TemplateOptions:
         return data
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any] | None) -> "TemplateOptions":
+    def from_dict(cls, data: dict[str, Any] | None) -> TemplateOptions:
         data = data or {}
         return cls(
             currency=data.get("currency", "JPY"),
@@ -203,7 +202,7 @@ class Template:
         return data
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "Template":
+    def from_dict(cls, data: dict[str, Any]) -> Template:
         specs = [
             FieldSpec.from_dict(item)
             for item in data.get("fields", [])
@@ -223,5 +222,3 @@ class Template:
             required_fields=list(data.get("required_fields", [])),
             options=TemplateOptions.from_dict(data.get("options")),
         )
-
-

@@ -52,9 +52,7 @@ def convert_value(
     if type_name in ("int", "float"):
         if isinstance(value, (int, float)):
             return int(value) if type_name == "int" else float(value)
-        cleaned = re.sub(
-            r"[\s,，%s]" % re.escape(_CURRENCY_SYMBOLS), "", str(value)
-        )
+        cleaned = re.sub(rf"[\s,，{re.escape(_CURRENCY_SYMBOLS)}]", "", str(value))
         if options and options.currency:
             cleaned = cleaned.replace(options.currency, "")
         match = re.search(r"-?\d+(?:\.\d+)?", cleaned)
@@ -72,8 +70,8 @@ def convert_value(
                 continue
         match = re.search(r"(\d{4})[/年.-](\d{1,2})[/月.-](\d{1,2})", text)
         if match:
-            return "%s-%02d-%02d" % (
-                match.group(1), int(match.group(2)), int(match.group(3))
+            return (
+                f"{match.group(1)}-{int(match.group(2)):02d}-{int(match.group(3)):02d}"
             )
         return value
     return value

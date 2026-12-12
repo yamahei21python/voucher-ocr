@@ -140,8 +140,9 @@ src/voucher_ocr/
   accounting/      仕分けルール・検算・仕訳案・出力
   storage/         会社フォルダ・登録簿・台帳・レコード検索
   pipeline.py      処理の流れ（GUI/CLI はここだけを呼ぶ）
-  cli.py           コマンドライン入口
-  gui/             メイン画面（ドラッグ&ドロップ）と枠登録エディタ
+  cli/             コマンドライン入口（commands/ に1ファイル1コマンド、登録制）
+  gui/             メイン画面（widgets/state/controller/app）と
+                   枠登録エディタ（editor/: window/layers/geometry）
 tests/             pytest（OCR実機なしで回る単体テスト中心）
 ```
 
@@ -234,16 +235,34 @@ voucher-ocr search --json                # JSON出力
 キーワードは摘要・OCR生テキスト・取引先への部分一致。
 GUI検索は将来拡張で、接続点は `VoucherPipeline.search_records()`。
 
-## テスト
+## 開発
 
 ```bash
 pip install -e ".[dev]"
-pytest
+ruff check src tests
+ruff format --check src tests   # 整形は ruff format src tests
+mypy
+python -m pytest tests -q
 ```
+
+CI（GitHub Actions）でも同じチェックが Windows / Ubuntu ×
+Python 3.10〜3.12 で回る。詳細は [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 OCR実機なしで回る単体テスト中心（ルーター、抽出、ページ役割判定、
 検算、照合、保存、仕訳案、エクスポーター、提案、パイプライン全体を
-フェイクエンジンで確認）。
+フェイクエンジンで確認）。動作確認用の最小サンプルは
+[samples/](samples/README.md) にある。
+
+### GUI画面・CLIコマンドを足す
+
+- CLI: `src/voucher_ocr/cli/commands/` に1ファイル追加し、
+  `@command("名前", "説明", configure=...)` で登録するだけ。
+  入口側の分岐表は編集不要
+- GUI: 部品は `gui/widgets.py` に足し、`gui/app.py` で組み立てる。
+  状態は `gui/state.py`、入力イベントと pipeline の橋渡しは
+  `gui/controller.py`。業務処理は pipeline だけを呼ぶ
+- 枠登録エディタの描画は `gui/editor/layers.py`、座標変換は
+  `gui/editor/geometry.py` に分かれている
 
 ## 注意
 
@@ -264,4 +283,4 @@ OCR実機なしで回る単体テスト中心（ルーター、抽出、ペー�
 - [項目の意味](docs/fields.md) — 各項目がどこから来て何に使われるか
 - [システム構成](docs/architecture.md) — モジュール責務、設計原則、データ配置
 - [会社マニュアルとの紐づけ](docs/manual-rules.md)
-- [設計判断](docs/design-notes.md) — 競合が起きない構成の考え方 — 仕分けルールの構造化と判定優先順位
+- [設計判断](docs/design-notes.md) — 競合が起きない構成の考え方

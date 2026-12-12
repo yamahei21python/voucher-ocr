@@ -1,9 +1,8 @@
 """経理ソフト向けエクスポーター。
 
 仕訳案（JournalEntry）の出力形式を差し替え可能にする層。
-今回は汎用CSVのみ実装する。freee / マネーフォワード / 弥生などの
-個別形式は、``JournalExporter`` プロトコルを満たすクラスを書き、
-``register_exporter("freee", ...)`` で登録すれば追加できる。
+今回は汎用CSVのみ実装する。経理ソフトごとの個別形式は、``JournalExporter`` プロトコルを満たすクラスを書き、
+``register_exporter("形式名", ...)`` で登録すれば追加できる。
 
 出力されるのは下書きであり、経理ソフトへの取込・申請・確定は
 人間が行う前提（このツールから自動確定はしない）。
@@ -13,7 +12,7 @@ from __future__ import annotations
 
 import csv
 from pathlib import Path
-from typing import Protocol, runtime_checkable
+from typing import ClassVar, Protocol, runtime_checkable
 
 from .journal import JournalEntry
 
@@ -26,8 +25,14 @@ class JournalExporter(Protocol):
 
     def export(
         self, entries: list[JournalEntry], out_path: Path, append: bool = False
-    ) -> Path:
-        ...
+    ) -> Path: ...
+
+
+def _csv_safe(value: object) -> object:
+    """CSV数式注入対策: 先頭が = + - @ の文字列は引用符で無害化する。"""
+    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + value
+    return value
 
 
 class GenericCsvExporter:
@@ -38,7 +43,7 @@ class GenericCsvExporter:
     """
 
     name = "generic-csv"
-    COLUMNS = [
+    COLUMNS: ClassVar[list[str]] = [
         "取引日",
         "借方科目",
         "貸方科目",
@@ -64,16 +69,16 @@ class GenericCsvExporter:
             for entry in entries:
                 writer.writerow(
                     [
-                        entry.date,
-                        entry.debit_account,
-                        entry.credit_account,
+                        _csv_safe(entry.date),
+                        _csv_safe(entry.debit_account),
+                        _csv_safe(entry.credit_account),
                         entry.amount if entry.amount is not None else "",
                         entry.tax_amount if entry.tax_amount is not None else "",
-                        entry.tax_category,
-                        entry.vendor,
-                        entry.summary,
-                        entry.evidence_file,
-                        " / ".join(entry.review_reasons),
+                        _csv_safe(entry.tax_category),
+                        _csv_safe(entry.vendor),
+                        _csv_safe(entry.summary),
+                        _csv_safe(entry.evidence_file),
+                        _csv_safe(" / ".join(entry.review_reasons)),
                     ]
                 )
         return out_path
@@ -81,8 +86,7 @@ class GenericCsvExporter:
 
 _EXPORTERS: dict[str, JournalExporter] = {
     GenericCsvExporter.name: GenericCsvExporter(),
-    # 拡張点: freee / マネーフォワード / 弥生 などの個別形式は
-    # ここへ register_exporter() で追加する。
+    # 拡張点: 経理ソフトごとの個別形式は register_exporter() で追加する。
 }
 
 

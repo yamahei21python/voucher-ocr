@@ -3,4 +3,4 @@
 from .app import main, run_gui
 from .editor import open_template_editor
 
-__all__ = ["main", "run_gui", "open_template_editor"]
+__all__ = ["main", "open_template_editor", "run_gui"]

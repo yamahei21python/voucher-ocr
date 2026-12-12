@@ -8,14 +8,15 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable
 
 from ...domain.document import Page, PageRole
 from ...domain.template import FieldSpec
 from ..primitives import region_around
 from .base import ProposalField, TemplateProposal
+
 
 @dataclass
 class LlmRequest:
@@ -68,9 +69,7 @@ class LlmTemplateProposer:
         self.client = client
 
     def propose(self, pages: list[Page], vendor: str) -> TemplateProposal:
-        prompt = _PROMPT_TEMPLATE.format(
-            vendor=vendor, ocr_json=self._ocr_json(pages)
-        )
+        prompt = _PROMPT_TEMPLATE.format(vendor=vendor, ocr_json=self._ocr_json(pages))
         request = LlmRequest(
             prompt=prompt,
             image_paths=[p.image_path for p in pages if p.image_path],
@@ -166,7 +165,10 @@ class LlmTemplateProposer:
             )
         return proposal
 
-def _clamp_region(region) -> list[float] | None:
+
+def _clamp_region(region: object) -> list[float] | None:
+    if not isinstance(region, (list, tuple)):
+        return None
     try:
         values = [float(v) for v in region]
     except (TypeError, ValueError):

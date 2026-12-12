@@ -13,8 +13,10 @@
 
 from __future__ import annotations
 
+import logging
 import tempfile
 from pathlib import Path
+from typing import Any
 
 from ..config import Settings
 from ..domain.document import Document, OcrItem, Page
@@ -22,6 +24,8 @@ from .engines.base import OcrEngine
 from .layout import estimate_layout, reading_order
 from .preprocess import deskew_image, estimate_skew_angle
 from .roles import classify_page
+
+logger = logging.getLogger(__name__)
 
 _MIN_TEXT_LAYER_CHARS = 20
 
@@ -34,7 +38,8 @@ def extract_pdf_text(path: Path) -> str:
         reader = PdfReader(str(path))
         text = "\n".join((page.extract_text() or "") for page in reader.pages)
         return text if len(text.strip()) >= _MIN_TEXT_LAYER_CHARS else ""
-    except Exception:
+    except Exception as exc:  # noqa: BLE001 テキスト層が読めなければOCRに回す
+        logger.debug("PDFテキスト層を読めませんでした: %s", exc)
         return ""
 
 
@@ -43,7 +48,7 @@ def render_pdf_pages(path: Path, dpi: int, out_dir: Path) -> list[Path]:
     import pymupdf
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    doc = pymupdf.open(str(path))
+    doc: Any = pymupdf.open(str(path))
     images: list[Path] = []
     for index, page in enumerate(doc):
         pixmap = page.get_pixmap(dpi=dpi)
@@ -58,8 +63,10 @@ def _image_size(path: Path) -> tuple[int, int]:
         from PIL import Image
 
         with Image.open(path) as image:
-            return image.size
-    except Exception:
+            width, height = image.size
+            return (int(width), int(height))
+    except (OSError, ValueError) as exc:
+        logger.debug("画像サイズを取得できませんでした: %s", exc)
         return (0, 0)
 
 
@@ -89,9 +96,7 @@ class DocumentReader:
                 if corrected != image_path:
                     image_path = corrected
                     items = self.engine.recognize(image_path)
-        ordered = estimate_layout(
-            reading_order(items), _image_size(image_path)
-        )
+        ordered = estimate_layout(reading_order(items), _image_size(image_path))
         return image_path, ordered
 
     def ocr_pages(self, path: Path, work_dir: Path) -> list[Page]:
@@ -120,9 +125,7 @@ class DocumentReader:
         if path.suffix.lower() == ".pdf":
             text = extract_pdf_text(path)
             if text:
-                return Document(
-                    path=path, method="テキスト層", text_layer_text=text
-                )
+                return Document(path=path, method="テキスト層", text_layer_text=text)
         with tempfile.TemporaryDirectory() as tmp:
             pages = self.ocr_pages(path, Path(tmp))
         return Document(path=path, method="OCR", pages=pages)

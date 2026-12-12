@@ -33,8 +33,7 @@ def estimate_skew_angle(items: list[OcrItem]) -> float:
     return statistics.median(angles)
 
 
-def deskew_image(image_path: Path, angle_degrees: float,
-                 out_path: Path) -> Path:
+def deskew_image(image_path: Path, angle_degrees: float, out_path: Path) -> Path:
     """画像を傾きと逆向きに回転して保存する。PIL必須（任意依存）。
 
     角度が小さい（0.3度未満）場合は補正せず元のパスを返す。
@@ -45,7 +44,11 @@ def deskew_image(image_path: Path, angle_degrees: float,
 
     with Image.open(image_path) as image:
         # PILのrotateは反時計回りが正。傾き角の符号を反転して戻す
-        rotated = image.rotate(angle_degrees, resample=Image.BICUBIC,
-                               expand=True, fillcolor="white")
+        rotated = image.rotate(
+            angle_degrees,
+            resample=Image.Resampling.BICUBIC,
+            expand=True,
+            fillcolor="white",
+        )
         rotated.save(out_path)
     return out_path

@@ -5,9 +5,7 @@ regex / static / lines 方式、required_fields、options、
 """
 
 from conftest import make_item
-
-from voucher_ocr.extraction import extract_template_fields
-from voucher_ocr.extraction.extractors import convert_value
+from voucher_ocr.accounting.validate import validate_fields
 from voucher_ocr.domain import (
     FieldSpec,
     Page,
@@ -16,8 +14,9 @@ from voucher_ocr.domain import (
     TemplateOptions,
     VendorEntry,
 )
+from voucher_ocr.extraction import extract_template_fields
+from voucher_ocr.extraction.extractors import convert_value
 from voucher_ocr.routing import VendorRouter
-from voucher_ocr.accounting.validate import validate_fields
 
 SIZE = (640, 860)
 
@@ -53,7 +52,9 @@ def extract(template: Template, lines: list[str] = INVOICE_LINES) -> dict:
 def test_regex_int_with_type():
     template = Template(
         vendor="関西電力",
-        fields=[FieldSpec(name="合計金額", regex=[r"ご請求金額\s*¥([\d,]+)"], type="int")],
+        fields=[
+            FieldSpec(name="合計金額", regex=[r"ご請求金額\s*¥([\d,]+)"], type="int")
+        ],
     )
     assert extract(template)["合計金額"] == 3300
 
@@ -63,7 +64,8 @@ def test_regex_multiple_patterns_fallback():
     template = Template(
         vendor="関西電力",
         fields=[
-            FieldSpec(name="合計金額",
+            FieldSpec(
+                name="合計金額",
                 regex=[r"請求合計\s*¥([\d,]+)", r"ご請求金額\s*¥([\d,]+)"],
                 type="int",
             )
@@ -76,7 +78,8 @@ def test_regex_group_sum():
     template = Template(
         vendor="関西電力",
         fields=[
-            FieldSpec(name="明細合計",
+            FieldSpec(
+                name="明細合計",
                 regex=[r"(?:電気料金|再エネ賦課金)\s*([\d,]+)円"],
                 type="int",
                 group="sum",
@@ -90,7 +93,9 @@ def test_regex_group_last_and_join():
     template = Template(
         vendor="関西電力",
         fields=[
-            FieldSpec(name="最後の金額", regex=[r"¥([\d,]+)"], type="int", group="last"),
+            FieldSpec(
+                name="最後の金額", regex=[r"¥([\d,]+)"], type="int", group="last"
+            ),
             FieldSpec(name="品目", regex=[r"^(電気料金|再エネ賦課金)"], group="join"),
         ],
     )
@@ -103,7 +108,8 @@ def test_regex_replace_and_date_type():
     template = Template(
         vendor="関西電力",
         fields=[
-            FieldSpec(name="取引日",
+            FieldSpec(
+                name="取引日",
                 regex=[r"発行日\s*(\S+)"],
                 type="date",
                 replace=[[r"/", "-"]],
@@ -138,7 +144,8 @@ def test_lines_tax_breakdown():
     template = Template(
         vendor="関西電力",
         fields=[
-            FieldSpec(name="税率内訳",
+            FieldSpec(
+                name="税率内訳",
                 lines={
                     "start": "税率内訳",
                     "line": r"(?P<税率>\d+)%対象\s*(?P<対象額>[\d,]+)\s*税額\s*(?P<税額>[\d,]+)",
@@ -158,7 +165,8 @@ def test_lines_section_end_and_multiple_rules():
     template = Template(
         vendor="関西電力",
         fields=[
-            FieldSpec(name="明細",
+            FieldSpec(
+                name="明細",
                 lines=[
                     {
                         "start": "明細",
@@ -255,8 +263,12 @@ def test_router_exclude_routing_keywords():
 
 def test_router_priority_breaks_tie():
     registry = [
-        VendorEntry(id="a", name="共通商事", routing_keywords=["共通商事専用"], priority=0),
-        VendorEntry(id="b", name="共通商事", routing_keywords=["共通商事専用"], priority=10),
+        VendorEntry(
+            id="a", name="共通商事", routing_keywords=["共通商事専用"], priority=0
+        ),
+        VendorEntry(
+            id="b", name="共通商事", routing_keywords=["共通商事専用"], priority=10
+        ),
     ]
     result = VendorRouter(registry).route("共通商事\n共通商事専用")
     assert result.vendor_id == "b"
@@ -287,7 +299,7 @@ def test_new_template_json_roundtrip():
             {"name": "支払方法", "static": "口座振替"},
             {
                 "name": "税率内訳",
-                "lines": {"start": "税率内訳", "line": r"(?P<税率>\d+)%"}
+                "lines": {"start": "税率内訳", "line": r"(?P<税率>\d+)%"},
             },
         ],
         "required_fields": ["合計金額", "税率内訳"],

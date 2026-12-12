@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -19,6 +20,8 @@ from pathlib import Path
 from typing import Any
 
 from ..config import Settings
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -67,7 +70,7 @@ class VoucherRecord:
     @classmethod
     def from_result_payload(
         cls, payload: dict[str, Any], result_path: Path | str = ""
-    ) -> "VoucherRecord":
+    ) -> VoucherRecord:
         """results/*.json の中身からレコードを作る（再構築用）。"""
         fields = payload.get("fields") or {}
         journal = payload.get("journal") or {}
@@ -206,9 +209,7 @@ class RecordIndex:
             conditions.append("(debit_account LIKE ? OR credit_account LIKE ?)")
             params += [f"%{account}%", f"%{account}%"]
         if keyword:
-            conditions.append(
-                "(summary LIKE ? OR raw_text LIKE ? OR vendor LIKE ?)"
-            )
+            conditions.append("(summary LIKE ? OR raw_text LIKE ? OR vendor LIKE ?)")
             params += [f"%{keyword}%"] * 3
         if needs_review_only:
             conditions.append("review_reasons != '[]'")
@@ -236,7 +237,8 @@ class RecordIndex:
         for result_path in sorted(companies.glob("*/results/*.json")):
             try:
                 payload = json.loads(result_path.read_text(encoding="utf-8"))
-            except Exception:
+            except (OSError, ValueError) as exc:
+                logger.warning("結果JSONを読めませんでした %s: %s", result_path, exc)
                 continue
             record = VoucherRecord.from_result_payload(payload, result_path)
             if not record.record_id:

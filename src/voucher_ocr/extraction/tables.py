@@ -35,7 +35,7 @@ def parse_lines(
             match = re.search(rule["start"], section)
             if not match:
                 continue
-            section = section[match.end():]
+            section = section[match.end() :]
         if rule.get("end"):
             match = re.search(rule["end"], section)
             if match:
@@ -45,7 +45,8 @@ def parse_lines(
             row = {
                 name: convert_value(
                     apply_replace(value, spec.replace)
-                    if isinstance(value, str) else value,
+                    if isinstance(value, str)
+                    else value,
                     types.get(name),
                     options,
                 )

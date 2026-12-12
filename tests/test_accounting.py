@@ -48,9 +48,7 @@ def test_journal_unset_accounts_flagged_not_guessed():
 
 def test_journal_summary_fallback():
     template = Template(vendor="文具堂")
-    entry = JournalBuilder().build(
-        "文具堂", {**FIELDS, "品目": "コピー用紙"}, template
-    )
+    entry = JournalBuilder().build("文具堂", {**FIELDS, "品目": "コピー用紙"}, template)
     assert entry.summary == "文具堂 コピー用紙"
 
 

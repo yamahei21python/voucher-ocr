@@ -18,27 +18,26 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .accounting.exporters import get_exporter
+from .accounting.journal import JournalBuilder, JournalEntry
+from .accounting.validate import validate_fields
 from .config import Settings
-from .reading.reader import DocumentReader
+from .domain import Document, EnsembleResult, RouteResult
+from .domain.vendor import RoutingEvidence
+from .extraction.fields import extract_fields
+from .extraction.proposal import RuleBasedProposer, TemplateProposal, TemplateProposer
+from .extraction.tables import cross_check_detail
 from .reading.engines.base import OcrEngine
 from .reading.engines.ensemble import EnsembleChecker
 from .reading.engines.ndlocr import NdlocrEngine
 from .reading.engines.rapidocr import RapidOcrEngine
-from .accounting.exporters import get_exporter
-from .extraction.fields import extract_fields
-from .extraction.tables import cross_check_detail
 from .reading.layout import table_grid
-from .accounting.journal import JournalBuilder, JournalEntry
-from .domain import Document, EnsembleResult, RouteResult
-from .domain.vendor import RoutingEvidence
-from .extraction.proposal import RuleBasedProposer, TemplateProposal, TemplateProposer
-from .storage.records import RecordIndex, VoucherRecord, now_iso
+from .reading.reader import DocumentReader
 from .routing import VendorRouter, guess_vendor_name
 from .storage.companies import CompanyStore, file_hash
-from .accounting.validate import validate_fields
+from .storage.records import RecordIndex, VoucherRecord, now_iso
 
 logger = logging.getLogger(__name__)
-
 
 
 @dataclass
@@ -97,9 +96,7 @@ class VoucherPipeline:
 
     # -- 読み取りと会社名推測 ----------------------------------------------
 
-    def read_and_guess(
-        self, path: Path
-    ) -> tuple[Document, str, RouteResult]:
+    def read_and_guess(self, path: Path) -> tuple[Document, str, RouteResult]:
         document = self.reader.read(path)
         guessed, route_result = guess_vendor_name(
             RoutingEvidence.from_text(document.canonical_text), self.router()
@@ -122,7 +119,7 @@ class VoucherPipeline:
             pages = self.reader.ocr_pages(path, Path(tmp))
         return proposer.propose(pages, vendor)
 
-    def search_records(self, **conditions) -> list[VoucherRecord]:
+    def search_records(self, **conditions: Any) -> list[VoucherRecord]:
         """過去の伝票レコードを検索する（GUI検索の接続点でもある）。"""
         return self.index.search(**conditions)
 
@@ -168,7 +165,7 @@ class VoucherPipeline:
             try:
                 with tempfile.TemporaryDirectory() as tmp:
                     pages = self.reader.ocr_pages(path, Path(tmp))
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 任意処理の失敗で本処理を止めない
                 logger.warning("テンプレート抽出用OCRを省略: %s", exc)
                 result.log.append(f"テンプレート抽出用OCRを省略: {exc}")
         extracted = extract_fields(pages, document.canonical_text, template)
@@ -191,10 +188,18 @@ class VoucherPipeline:
             try:
                 with tempfile.TemporaryDirectory() as tmp:
                     target = self.reader.first_page_image(path, Path(tmp))
-                    ensemble_result = self.ensemble_checker.check(target)
+                    primary_text = (
+                        document.pages[0].text
+                        if document.pages and document.method == "OCR"
+                        else None
+                    )
+                    ensemble_result = self.ensemble_checker.check(
+                        target, primary_text=primary_text
+                    )
                 result.log.append(f"2エンジン照合: {ensemble_result.verdict}")
                 review_reasons += ensemble_result.reasons
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 照合は補助であり本処理を止めない
+                logger.warning("2エンジン照合を省略: %s", exc)
                 result.log.append(f"2エンジン照合を省略: {exc}")
 
         stored = self.store.store_original(vendor, path)
@@ -221,14 +226,11 @@ class VoucherPipeline:
         result_path = self.store.save_result(vendor, path.stem, payload)
         # 検索インデックスへ登録（正本は上のJSON、索引は再構築可能）
         try:
-            self.index.upsert(
-                VoucherRecord.from_result_payload(payload, result_path)
-            )
-        except Exception as exc:
+            self.index.upsert(VoucherRecord.from_result_payload(payload, result_path))
+        except Exception as exc:  # noqa: BLE001 索引は再構築可能な派生物
+            logger.warning("検索インデックス登録を省略: %s", exc)
             result.log.append(f"検索インデックス登録を省略: {exc}")
-        self.store.append_ledger(
-            vendor, fields, stored.name, bool(review_reasons)
-        )
+        self.store.append_ledger(vendor, fields, stored.name, bool(review_reasons))
         if self.settings.export_journal:
             try:
                 exporter = get_exporter(self.settings.export_format)
@@ -239,7 +241,8 @@ class VoucherPipeline:
                     f"仕訳案を出力: {self.settings.journal_path}"
                     f"（{exporter.name}、下書き）"
                 )
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 出力失敗で保存済み結果を無効にしない
+                logger.warning("仕訳案の出力を省略: %s", exc)
                 result.log.append(f"仕訳案の出力を省略: {exc}")
 
         result.fields = fields

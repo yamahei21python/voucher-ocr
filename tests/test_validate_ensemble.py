@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from voucher_ocr.reading.engines.ensemble import EnsembleChecker, extract_numbers
 from voucher_ocr.accounting.validate import validate_fields
+from voucher_ocr.reading.engines.ensemble import EnsembleChecker, extract_numbers
 
 
 def test_validate_ok_10_percent():

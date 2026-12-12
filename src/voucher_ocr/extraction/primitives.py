@@ -10,7 +10,6 @@
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 
 from ..domain.document import OcrItem
@@ -102,9 +101,7 @@ def key_value_pairs(items: list[OcrItem]) -> list[tuple[str, str]]:
     return [(pair.label, pair.value_text) for pair in discover_key_values(items)]
 
 
-def region_around(
-    page_size: tuple[int, int], item: OcrItem
-) -> list[float] | None:
+def region_around(page_size: tuple[int, int], item: OcrItem) -> list[float] | None:
     """OCR項目の外接矩形を少し広げて相対座標の枠にする（提案用）。"""
     width, height = page_size
     if not width or not height or not item.box:

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import time
 from pathlib import Path
 from typing import Any
@@ -21,6 +22,8 @@ from typing import Any
 from ...domain import OcrItem
 from .base import items_to_text
 from .environment import Environment, detect_environment
+
+logger = logging.getLogger(__name__)
 
 
 def _build_rapidocr(route: str, model: str) -> Any:
@@ -111,10 +114,8 @@ class RapidOcrEngine:
                     times.append(time.time() - start)
                     if not getattr(result, "txts", None):
                         raise RuntimeError("OCR結果が空")
-                results.append(
-                    {"route": route, "sec_per_page": round(min(times), 3)}
-                )
-            except Exception as exc:  # 経路ごとの失敗は記録して次へ
+                results.append({"route": route, "sec_per_page": round(min(times), 3)})
+            except Exception as exc:  # noqa: BLE001 経路ごとの失敗は記録して次へ
                 results.append({"route": route, "error": str(exc)[:200]})
         ok = [r for r in results if "sec_per_page" in r]
         ok.sort(key=lambda r: r["sec_per_page"])
@@ -129,8 +130,8 @@ class RapidOcrEngine:
                 cache = json.loads(self.cache_path.read_text(encoding="utf-8"))
                 if cache.get("fingerprint") == fingerprint and cache.get("best_route"):
                     return cache["best_route"], cache.get("benchmark", [])
-            except Exception:
-                pass
+            except (OSError, ValueError) as exc:
+                logger.debug("経路キャッシュを読めませんでした: %s", exc)
         ok, results = self.benchmark_routes()
         best = ok[0]["route"] if ok else "cpu"
         if self.cache_path:
@@ -185,8 +186,12 @@ class RapidOcrEngine:
         scores = getattr(result, "scores", None)
         scores = list(scores) if scores is not None else [None] * len(texts)
         items: list[OcrItem] = []
-        for text, box, score in zip(texts, boxes, scores):
-            points = tuple((float(p[0]), float(p[1])) for p in box) if box is not None else ()
+        for text, box, score in zip(texts, boxes, scores, strict=False):
+            points = (
+                tuple((float(p[0]), float(p[1])) for p in box)
+                if box is not None
+                else ()
+            )
             items.append(
                 OcrItem(
                     text=text,
