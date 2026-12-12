@@ -1,0 +1,8 @@
+__pycache__/
+*.egg-info/
+.venv/
+.pytest_cache/
+companies/
+templates.json
+.ocr_tune_cache.json
+.ocr_bench_sample.png

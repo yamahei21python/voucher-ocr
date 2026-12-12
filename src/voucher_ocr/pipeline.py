@@ -1,0 +1,230 @@
+"""処理の流れ（パイプライン）。
+
+GUI / CLI はこの層だけを呼ぶ。判定・抽出・検算・保存の
+組み合わせはここに集約し、画面側に業務ロジックを持たせない。
+
+流れ:
+  1. read_and_guess: 伝票を読んで会社名候補を推測する
+  2. 人間が会社名を確認・修正する（GUI）
+  3. process: 会社フォルダへ保存し、テンプレート抽出＋汎用抽出、
+     税額検算、2エンジン照合を行い、結果JSONと台帳に残す
+"""
+
+from __future__ import annotations
+
+import tempfile
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from .config import Settings
+from .document import DocumentReader
+from .engines.base import OcrEngine
+from .engines.ensemble import EnsembleChecker
+from .engines.ndlocr import NdlocrEngine
+from .engines.rapidocr_engine import RapidOcrEngine
+from .exporters import get_exporter
+from .extract import extract_generic_fields, extract_template_fields
+from .journal import JournalBuilder, JournalEntry
+from .models import Document, EnsembleResult, RouteResult
+from .proposer import RuleBasedProposer, TemplateProposal, TemplateProposer
+from .records import RecordIndex, VoucherRecord, now_iso
+from .router import VendorRouter, guess_vendor_name
+from .store import CompanyStore, file_hash
+from .validate import validate_fields
+
+
+@dataclass
+class ProcessResult:
+    vendor: str
+    fields: dict[str, Any] = field(default_factory=dict)
+    review_reasons: list[str] = field(default_factory=list)
+    ensemble: EnsembleResult | None = None
+    result_path: Path | None = None
+    stored_file: Path | None = None
+    duplicate_of: str | None = None
+    journal_entry: JournalEntry | None = None
+    learned_alias: bool = False
+    log: list[str] = field(default_factory=list)
+
+    @property
+    def needs_review(self) -> bool:
+        return bool(self.review_reasons)
+
+
+class VoucherPipeline:
+    """部品を組み立てた処理パイプライン。エンジンは差し替え可能。"""
+
+    def __init__(
+        self,
+        settings: Settings | None = None,
+        engine: OcrEngine | None = None,
+        ensemble_checker: EnsembleChecker | None = None,
+        store: CompanyStore | None = None,
+    ) -> None:
+        self.settings = settings or Settings()
+        self.store = store or CompanyStore(self.settings)
+        self.engine = engine or RapidOcrEngine(
+            model=self.settings.ocr_model,
+            profile=self.settings.ocr_profile,
+            cache_path=self.settings.tune_cache_path,
+        )
+        if ensemble_checker is not None:
+            self.ensemble_checker = ensemble_checker
+        else:
+            secondary = NdlocrEngine()
+            self.ensemble_checker = EnsembleChecker(
+                primary=self.engine,
+                secondary=secondary if secondary.available() else None,
+            )
+        self.reader = DocumentReader(self.engine, self.settings)
+        self.index = RecordIndex(self.settings)
+
+    def router(self) -> VendorRouter:
+        return VendorRouter(
+            self.store.load_registry(),
+            threshold=self.settings.route_threshold,
+            margin=self.settings.route_margin,
+        )
+
+    # -- 読み取りと会社名推測 ----------------------------------------------
+
+    def read_and_guess(
+        self, path: Path
+    ) -> tuple[Document, str, RouteResult]:
+        document = self.reader.read(path)
+        guessed, route_result = guess_vendor_name(document.text, self.router())
+        return document, guessed, route_result
+
+    def propose_template(
+        self,
+        path: Path,
+        vendor: str,
+        proposer: TemplateProposer | None = None,
+    ) -> TemplateProposal:
+        """新規会社向けにテンプレート案を作る。保存はしない。
+
+        案は枠登録エディタ等で人間が修正・確認して初めて保存される。
+        proposer を差し替えれば LLM 提案にも切り替えられる。
+        """
+        proposer = proposer or RuleBasedProposer()
+        with tempfile.TemporaryDirectory() as tmp:
+            pages = self.reader.ocr_pages(path, Path(tmp))
+        return proposer.propose(pages, vendor)
+
+    def search_records(self, **conditions) -> list[VoucherRecord]:
+        """過去の伝票レコードを検索する（GUI検索の接続点でもある）。"""
+        return self.index.search(**conditions)
+
+    def check_duplicate(self, vendor: str, path: Path) -> str | None:
+        return self.store.find_duplicate(vendor, file_hash(path))
+
+    # -- 本処理 -------------------------------------------------------------
+
+    def process(
+        self,
+        path: Path,
+        vendor: str,
+        document: Document | None = None,
+        guessed_vendor: str = "",
+        use_ensemble: bool | None = None,
+        allow_duplicate: bool = False,
+    ) -> ProcessResult:
+        """会社名確定後の処理。重複時は保存せず duplicate_of を返す。"""
+        if use_ensemble is None:
+            use_ensemble = self.settings.ensemble_default
+        result = ProcessResult(vendor=vendor)
+
+        self.store.ensure_company(vendor)
+        if guessed_vendor and self.store.learn_alias(guessed_vendor, vendor):
+            result.learned_alias = True
+            result.log.append(f"別名として学習: {guessed_vendor} → {vendor}")
+
+        digest = file_hash(path)
+        duplicate = self.store.find_duplicate(vendor, digest)
+        if duplicate and not allow_duplicate:
+            result.duplicate_of = duplicate
+            return result
+
+        if document is None:
+            document = self.reader.read(path)
+
+        template = self.store.load_template(vendor)
+        fields = extract_generic_fields(document.text, template)
+
+        # テンプレートの枠/ラベル指定があればそちらを優先（PDFも可）
+        if template.fields:
+            try:
+                with tempfile.TemporaryDirectory() as tmp:
+                    pages = self.reader.ocr_pages(path, Path(tmp))
+                for key, value in extract_template_fields(pages, template).items():
+                    if isinstance(value, int):
+                        fields[key] = value
+            except Exception as exc:
+                result.log.append(f"テンプレート抽出を省略: {exc}")
+
+        review_reasons = validate_fields(fields, self.settings.tax_rates)
+
+        ensemble_result: EnsembleResult | None = None
+        if use_ensemble:
+            try:
+                with tempfile.TemporaryDirectory() as tmp:
+                    target = self.reader.first_page_image(path, Path(tmp))
+                    ensemble_result = self.ensemble_checker.check(target)
+                result.log.append(f"2エンジン照合: {ensemble_result.verdict}")
+                review_reasons += ensemble_result.reasons
+            except Exception as exc:
+                result.log.append(f"2エンジン照合を省略: {exc}")
+
+        stored = self.store.store_original(vendor, path)
+        # 仕訳案（下書き）を生成する。申請・確定は人間が行う。
+        journal_entry = JournalBuilder().build(
+            vendor=vendor,
+            fields=fields,
+            template=template,
+            evidence_file=stored,
+            review_reasons=review_reasons,
+        )
+        payload = {
+            "vendor": vendor,
+            "file": stored.name,
+            "sha256": digest,
+            "fields": fields,
+            "needs_review": review_reasons,
+            "ensemble": ensemble_result.to_dict() if ensemble_result else None,
+            "journal_entry": journal_entry.to_dict(),
+            "raw_text": document.text,
+            "processed_at": now_iso(),
+        }
+        result_path = self.store.save_result(vendor, path.stem, payload)
+        # 検索インデックスへ登録（正本は上のJSON、索引は再構築可能）
+        try:
+            self.index.upsert(
+                VoucherRecord.from_result_payload(payload, result_path)
+            )
+        except Exception as exc:
+            result.log.append(f"検索インデックス登録を省略: {exc}")
+        self.store.append_ledger(
+            vendor, fields, stored.name, bool(review_reasons)
+        )
+        if self.settings.export_journal:
+            try:
+                exporter = get_exporter(self.settings.export_format)
+                exporter.export(
+                    [journal_entry], self.settings.journal_path, append=True
+                )
+                result.log.append(
+                    f"仕訳案を出力: {self.settings.journal_path}"
+                    f"（{exporter.name}、下書き）"
+                )
+            except Exception as exc:
+                result.log.append(f"仕訳案の出力を省略: {exc}")
+
+        result.fields = fields
+        result.review_reasons = review_reasons
+        result.ensemble = ensemble_result
+        result.result_path = result_path
+        result.stored_file = stored
+        result.journal_entry = journal_entry
+        result.log.append(f"保存: {stored}")
+        return result

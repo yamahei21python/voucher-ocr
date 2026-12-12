@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "voucher-ocr"
+version = "0.1.0"
+description = "伝票OCRツール: 会社判定ルーティング + テンプレート抽出 + 検算（ローカル完結）"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+# コア（判定・抽出・検算・保存）は標準ライブラリのみで動く。
+# OCR実機やPDF処理は任意依存として分離し、テストや組み込みを軽くする。
+dependencies = []
+
+[project.optional-dependencies]
+ocr = [
+    "rapidocr",
+    "onnxruntime",
+    "pillow",
+    "pymupdf",
+    "pypdf",
+]
+gui = [
+    "pillow",
+    "tkinterdnd2",
+]
+dev = [
+    "pytest",
+]
+
+[project.scripts]
+voucher-ocr = "voucher_ocr.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
