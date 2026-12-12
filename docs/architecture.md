@@ -22,6 +22,7 @@ PDF/画像をドラッグ&ドロップ
 | engines | OCRエンジン抽象化、GPU自動判定、2エンジン照合 | `OcrEngine` Protocolを実装 |
 | router | 会社判定 | ルール→分類モデルへ置換可能 |
 | document | PDF/画像読み取り、ページ役割判定 | 対応形式の追加 |
+| layout / preprocess | 領域種別・読み順・表構造の推定、傾き補正 | 推定規則の追加 |
 | extract | テンプレート抽出（ラベル/領域） | `register_extractor` で方式追加 |
 | proposer | テンプレート案の提案（ルール/LLM） | `TemplateProposer` Protocolを実装 |
 | rules | マニュアル仕分けルールの適用 | ルールデータの追加・改訂 |

@@ -33,6 +33,7 @@ class OcrItem:
     text: str
     box: Box = ()
     score: float | None = None
+    layout: str = ""  # レイアウト領域種別（見出し/表セル等。layout.pyが付ける）
 
     @property
     def center(self) -> tuple[float, float]:
@@ -103,7 +104,7 @@ class FieldSpec:
     page: str = "any"
     sample_crop: str | None = None
     sample_text: str = ""
-    # regex / static / lines 方式（invoice2data の考え方を取り入れたもの）
+    # regex / static / lines 方式
     parser: str | None = None
     regex: list[str] = field(default_factory=list)
     type: str | None = None

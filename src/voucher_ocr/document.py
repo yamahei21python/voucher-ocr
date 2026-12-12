@@ -13,6 +13,7 @@ from pathlib import Path
 from .config import Settings
 from .engines.base import OcrEngine
 from .extract import classify_page
+from .layout import estimate_layout, reading_order
 from .models import Document, Page
 
 # テキスト層がこれ未満なら「無い」とみなしてOCRに回す
@@ -71,7 +72,9 @@ class DocumentReader:
             image_paths = [path]
         pages: list[Page] = []
         for index, image_path in enumerate(image_paths):
-            items = self.engine.recognize(image_path)
+            items = estimate_layout(
+                reading_order(self.engine.recognize(image_path)),
+                _image_size(image_path))
             text = "\n".join(item.text for item in items)
             pages.append(
                 Page(
@@ -98,7 +101,8 @@ class DocumentReader:
                 method="OCR",
                 pages=pages,
             )
-        items = self.engine.recognize(path)
+        items = estimate_layout(reading_order(self.engine.recognize(path)),
+                                _image_size(path))
         page = Page(
             index=0,
             items=items,
