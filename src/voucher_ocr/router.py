@@ -56,7 +56,14 @@ def normalize(text: str | None) -> str:
 def score_entry(
     entry: VendorEntry, text_norm: str, text_raw: str
 ) -> tuple[float, list[str]]:
-    """登録簿1件に対する一致スコア（0〜1）と、その理由を返す。"""
+    """登録簿1件に対する一致スコア（0〜1）と、その理由を返す。
+
+    除外キーワードに当たった場合はスコア0で候補から外す
+    （似た会社名・別会社の伝票を取り違えないため）。
+    """
+    for keyword in entry.exclude_keywords:
+        if normalize(keyword) and normalize(keyword) in text_norm:
+            return 0.0, [f"除外キーワード:{keyword}"]
     score = 0.0
     reasons: list[str] = []
     names = [entry.vendor, *entry.aliases]
@@ -118,13 +125,23 @@ class VendorRouter:
                     vendor=entry.vendor,
                     score=round(score, 3),
                     reasons=reasons,
+                    priority=entry.priority,
                 )
             )
-        scored.sort(key=lambda c: c.score, reverse=True)
+        # 同点時は priority の大きい方を優先する
+        scored.sort(key=lambda c: (c.score, c.priority), reverse=True)
 
         best = scored[0] if scored else None
         second_score = scored[1].score if len(scored) > 1 else 0.0
         confidence = round(best.score - second_score, 3) if best else 0.0
+        if (
+            best
+            and len(scored) > 1
+            and best.score == second_score
+            and best.priority > scored[1].priority
+        ):
+            # priority で同点が解けた場合は、差が付いたものとして扱う
+            confidence = max(confidence, self.margin)
 
         if best and best.score >= self.threshold and confidence >= self.margin:
             return RouteResult(

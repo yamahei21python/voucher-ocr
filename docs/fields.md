@@ -55,7 +55,12 @@
 | field | 項目名（合計金額、消費税額など） |
 | label / direction | ラベル方式: この文字の右（right）／下（below）にある値を取る |
 | region | 領域方式: ページ相対座標 [左,上,右,下] の枠の中の値を取る |
+| regex / type / group / replace | regex方式: OCR全文への正規表現（複数パターン可、代替として先に当たったものを使う）。type は型変換（int/float/date/str）、group は複数マッチの集約（sum/min/max/first/last/join）、replace は値の整形置換 |
+| static | static方式: 会社ごとに常に同じ固定値 |
+| lines | lines方式: start/end で区間を切り、line の名前付きキャプチャで明細行を dict 化。types で列ごとに型変換 |
 | page | 見るページ: any／first／last／役割名（請求書など）。表紙は既定で除外 |
+| required_fields | テンプレートごとの必須項目。欠けたら要確認。未指定なら合計金額・取引日 |
+| options | currency／date_formats／remove_whitespace／replace（マッチ前置換） |
 | sample_crop / sample_text | 教えたときの見本切り抜きと読み取り結果 |
 | 科目・税区分の既定値 | この会社は通常この科目、という既定 |
 | 摘要雛形 | 仕訳の摘要文の雛形（例: 「{vendor} 電気料金」） |
@@ -70,3 +75,5 @@
 | reasons | 判定理由（どの手がかりで当たったか） |
 | fallback | 判定できない場合の行き先（汎用抽出＋要確認） |
 | aliases | 別名・表記揺れ。人間が会社名を修正すると自動で学習 |
+| exclude_keywords | 除外キーワード。当たったら候補から外す（似た会社名の取り違え防止） |
+| priority | 同点時の優先度。大きいほど優先 |

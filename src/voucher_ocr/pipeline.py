@@ -157,13 +157,17 @@ class VoucherPipeline:
             try:
                 with tempfile.TemporaryDirectory() as tmp:
                     pages = self.reader.ocr_pages(path, Path(tmp))
-                for key, value in extract_template_fields(pages, template).items():
-                    if isinstance(value, int):
-                        fields[key] = value
+                # テンプレート抽出を優先。金額以外の型（日付文字列・
+                # 明細リスト・固定値など）もそのまま取り込む
+                fields.update(extract_template_fields(pages, template))
             except Exception as exc:
                 result.log.append(f"テンプレート抽出を省略: {exc}")
 
-        review_reasons = validate_fields(fields, self.settings.tax_rates)
+        review_reasons = validate_fields(
+            fields,
+            self.settings.tax_rates,
+            required_fields=template.required_fields or None,
+        )
 
         ensemble_result: EnsembleResult | None = None
         if use_ensemble:
